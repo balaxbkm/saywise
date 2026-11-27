@@ -258,6 +258,7 @@ function createAppMenu(): void {
               message: `Saywise v${app.getVersion()}`,
               detail: [
                 'Speak naturally. Write intelligently.',
+                'Developed by ansverse',
                 '',
                 `App Version: ${app.getVersion()}`,
                 `Electron: ${process.versions.electron}`,

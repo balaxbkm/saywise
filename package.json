@@ -1,9 +1,10 @@
 {
   "name": "saywise",
   "productName": "Saywise",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "license": "MIT",
   "description": "Saywise — Speak naturally. Write intelligently. AI-powered voice-to-text Windows desktop application.",
-  "author": "Saywise",
+  "author": "ansverse",
   "main": "dist-electron/main/index.js",
   "scripts": {
     "dev": "concurrently \"vite\" \"tsc -p tsconfig.main.json --watch\" \"wait-on http://localhost:5173 dist-electron/main/index.js && electron .\"",
@@ -43,6 +44,10 @@
       {
         "from": "build/icon.png",
         "to": "icon.png"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.md"
       }
     ],
     "win": {

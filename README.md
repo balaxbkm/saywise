@@ -2,7 +2,7 @@
 
 **Speak naturally. Write intelligently.**
 
-Saywise is an independent, native Windows desktop voice-to-text dictation and AI text-transformation application inspired by Wispr Flow.
+Saywise is an independent, native Windows desktop voice-to-text dictation and AI text-transformation application.
 
 ---
 
@@ -24,15 +24,26 @@ Although Tauri 2 + Rust was initially considered, we evaluated the target Window
 
 1. **Toolchain & Packaging Reliability**: `rustc`/`cargo` and standalone `makensis` are not required on the build host; `electron-builder` bundles NSIS x64 directly and produces `Saywise-Setup.exe` out of the box.
 2. **Windows Integration**: Our PowerShell-hosted C# Win32 helper (`src/main/winHelper.ts`) provides direct `user32.dll` (`GetForegroundWindow`, `SendInput`, `GetAsyncKeyState`) and `advapi32.dll` (`CredWriteW`, `CredReadW`, `CredDeleteW`) access with zero native C++ compilation.
-3. **Reference Parity**: Matches Wispr Flow's proven Electron + native Win32 helper architecture.
+3. **Native Helper**: Our PowerShell-hosted C# Win32 helper (`src/main/winHelper.ts`) provides direct `user32.dll` (`GetForegroundWindow`, `SendInput`, `GetAsyncKeyState`) and `advapi32.dll` (`CredWriteW`, `CredReadW`, `CredDeleteW`) access with zero native C++ compilation.
 
 ---
 
 ## Installation (Windows 10/11 x64)
 
-1. Download **`Saywise-Setup.exe`** from `release/Saywise-Setup.exe`.
+1. Download **`Saywise-Setup.exe`** from the [Latest GitHub Release](https://github.com/balaxbkm/saywise/releases/latest/download/Saywise-Setup.exe) (or browse all versioned `.exe` builds on the [Releases page](https://github.com/balaxbkm/saywise/releases)).
 2. Double-click `Saywise-Setup.exe` and follow the installation wizard (no Node.js, Rust, or developer tools required).
 3. Launch **Saywise** from the Desktop or Start Menu shortcut.
+
+## Open Source & Versioning
+
+Saywise is open-source software developed by **ansverse** under the [MIT License](./LICENSE).
+
+To publish a new versioned `.exe` release on GitHub:
+
+```bash
+npm version patch   # bumps version in package.json and creates a vX.Y.Z tag
+git push origin main --follow-tags
+```
 
 ---
 
@@ -74,4 +85,4 @@ npm run dist:win
 - **Text not pasting into elevated (Admin) apps**: Windows UIPI blocks `SendInput` from non-elevated apps into Administrator windows. Saywise automatically falls back to copying the text to your clipboard so you can paste manually with `Ctrl+V`.
 - **API timeout or 401/429 errors**: Verify your API key in **Settings → Transcription / AI Processing** and check your internet connection. Saywise automatically retries transient 429/5xx errors with exponential backoff.
 
-See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for reverse-engineering findings and architecture, and [docs/TESTING.md](./docs/TESTING.md) for the test report.
+See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the system architecture diagram, and [docs/TESTING.md](./docs/TESTING.md) for the test report.

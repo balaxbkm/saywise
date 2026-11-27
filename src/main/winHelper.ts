@@ -363,8 +363,8 @@ interface PendingRequest {
 }
 
 /**
- * Windows native helper service communicating over stdin/stdout JSON lines,
- * mirroring Wispr Flow's Helper process architecture.
+ * Windows native helper service communicating over stdin/stdout JSON lines
+ * for Win32 foreground window detection, SendInput text insertion, and Credential Manager access.
  */
 export class WindowsNativeHelper extends EventEmitter {
   private proc: ChildProcessWithoutNullStreams | null = null;

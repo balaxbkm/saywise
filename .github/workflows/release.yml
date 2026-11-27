@@ -1,0 +1,50 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & test
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Download whisper.cpp Windows x64 runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "resources/whisper/bin/Release" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip" -OutFile "whisper-bin-x64.zip"
+          Expand-Archive -Path "whisper-bin-x64.zip" -DestinationPath "whisper-tmp" -Force
+          Copy-Item "whisper-tmp/Release/whisper-cli.exe", "whisper-tmp/Release/whisper.dll", "whisper-tmp/Release/ggml.dll", "whisper-tmp/Release/ggml-base.dll", "whisper-tmp/Release/ggml-cpu-*.dll" "resources/whisper/bin/Release/"
+          Remove-Item "whisper-bin-x64.zip", "whisper-tmp" -Recurse -Force
+
+      - name: Build Saywise-Setup.exe
+        run: npm run dist:win
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/Saywise-Setup.exe
+            release/Saywise-Setup.exe.blockmap
+          generate_release_notes: true

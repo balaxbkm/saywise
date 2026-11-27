@@ -15,12 +15,12 @@ describe('applyLocalCleanup', () => {
 
   it('expands voice snippets and dictionary replacements', () => {
     const out = applyLocalCleanup(
-      'please send it to my email and check wispr',
+      'please send it to my email and check typescript',
       DEFAULT_SETTINGS.styles,
-      [{ id: '1', word: 'wispr', replacement: 'Wispr Flow', createdAt: '' }],
+      [{ id: '1', word: 'typescript', replacement: 'TypeScript', createdAt: '' }],
       [{ id: 's1', trigger: 'my email', expansion: 'alex@example.com', createdAt: '' }]
     );
-    expect(out).toBe('Please send it to alex@example.com and check Wispr Flow.');
+    expect(out).toBe('Please send it to alex@example.com and check TypeScript.');
   });
 
   it('handles spoken self-corrections like scratch that', () => {
