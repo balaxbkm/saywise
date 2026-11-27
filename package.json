@@ -1,0 +1,93 @@
+{
+  "name": "saywise",
+  "productName": "Saywise",
+  "version": "1.0.0",
+  "description": "Saywise — Speak naturally. Write intelligently. AI-powered voice-to-text Windows desktop application.",
+  "author": "Saywise",
+  "main": "dist-electron/main/index.js",
+  "scripts": {
+    "dev": "concurrently \"vite\" \"tsc -p tsconfig.main.json --watch\" \"wait-on http://localhost:5173 dist-electron/main/index.js && electron .\"",
+    "build": "vite build && tsc -p tsconfig.main.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "dist:win": "npm run build && node scripts/generate-icon.mjs && electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "com.saywise.desktop",
+    "productName": "Saywise",
+    "copyright": "Copyright © 2026 Saywise",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/sql.js/dist/sql-wasm.wasm"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/whisper",
+        "to": "whisper"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Saywise-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "include": "build/installer.nsh",
+      "shortcutName": "Saywise",
+      "uninstallDisplayName": "Saywise"
+    }
+  },
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "sql.js": "^1.17.0",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "^34.0.0",
+    "electron-builder": "^26.18.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "vitest": "^3.0.4",
+    "wait-on": "^8.0.2"
+  }
+}

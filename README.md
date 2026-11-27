@@ -1,0 +1,77 @@
+# Saywise
+
+**Speak naturally. Write intelligently.**
+
+Saywise is an independent, native Windows desktop voice-to-text dictation and AI text-transformation application inspired by Wispr Flow.
+
+---
+
+## Key Features
+
+- **Global Voice Activation**: System-wide Push-to-Talk (`Control+Space`), Hands-Free Toggle (`Control+Shift+Space`), Command Mode (`Alt+Shift+Space`), and Scratchpad (`Control+Alt+N`) shortcuts.
+- **12-Language Multilingual Support**: English, Tamil, Hindi, Telugu, Malayalam, Kannada, Spanish, French, German, Portuguese, Japanese, and Chinese (Simplified) — with automatic language detection and mixed-language code-switching priority (Tamil-English, Hindi-English, Telugu-English, Malayalam-English, Kannada-English) without unwanted translation.
+- **7 AI Text Processing Modes**: `Natural`, `Clean`, `Professional`, `Email`, `Message`, `Developer`, and `Custom` (plus an option to disable AI post-processing).
+- **Automatic Text Insertion**: Inserts formatted text directly into the active Windows application via Win32 `SendInput` (Ctrl+V paste with clipboard preservation or Unicode keyboard typing), with automatic clipboard fallback.
+- **Floating Recording Widget**: Always-on-top, draggable pill with live duration timer, 12-bar audio waveform, status indicators, and optional preview/edit before insertion.
+- **Windows System Tray & Background Operation**: Minimizes to the system tray on close, supports launch at Windows startup, and never activates the microphone without explicit user action.
+- **SQLite Persistence & Windows Credential Manager**: Stores history, dictionary, snippets, notes, and preferences in local SQLite (`saywise.sqlite`), while API keys are stored securely in Windows Credential Manager (`Advapi32.dll`).
+
+---
+
+## Stack Evaluation
+
+Although Tauri 2 + Rust was initially considered, we evaluated the target Windows build environment and selected **Electron 34 + React 18 + TypeScript + Tailwind CSS + Vite + SQLite (`sql.js`) + Win32 C# Native Helper + `electron-builder` (NSIS)** because:
+
+1. **Toolchain & Packaging Reliability**: `rustc`/`cargo` and standalone `makensis` are not required on the build host; `electron-builder` bundles NSIS x64 directly and produces `Saywise-Setup.exe` out of the box.
+2. **Windows Integration**: Our PowerShell-hosted C# Win32 helper (`src/main/winHelper.ts`) provides direct `user32.dll` (`GetForegroundWindow`, `SendInput`, `GetAsyncKeyState`) and `advapi32.dll` (`CredWriteW`, `CredReadW`, `CredDeleteW`) access with zero native C++ compilation.
+3. **Reference Parity**: Matches Wispr Flow's proven Electron + native Win32 helper architecture.
+
+---
+
+## Installation (Windows 10/11 x64)
+
+1. Download **`Saywise-Setup.exe`** from `release/Saywise-Setup.exe`.
+2. Double-click `Saywise-Setup.exe` and follow the installation wizard (no Node.js, Rust, or developer tools required).
+3. Launch **Saywise** from the Desktop or Start Menu shortcut.
+
+---
+
+## API Configuration Guide
+
+1. Open **Saywise** and click **Settings** in the sidebar.
+2. Go to **Transcription** to choose your Speech-to-Text provider:
+   - **OpenAI Whisper** (`whisper-1`) — requires OpenAI API key (`sk-...`)
+   - **Groq Whisper** (`whisper-large-v3-turbo`) — requires Groq API key (`gsk_...`)
+   - **Google Gemini Multimodal** (`gemini-2.5-flash`) — requires Gemini API key (`AIza...`)
+   - **Custom Whisper HTTP Server** — point to any OpenAI-compatible `/v1/audio/transcriptions` endpoint
+   - **Local Demo** — offline demo mode (no API key required)
+3. Go to **AI Processing** to choose your LLM provider (`OpenAI`, `Groq`, `Google Gemini`, or `Local Rule-Based Cleanup`), select one of the 7 processing modes, or disable AI processing.
+4. API keys are saved directly into **Windows Credential Manager** (`Saywise:asrApiKey`, `Saywise:llmApiKey`), never in plaintext files.
+
+---
+
+## Development & Building from Source
+
+```bash
+# Install dependencies
+npm install
+
+# Run typecheck, unit tests, and production build
+npm run typecheck
+npm test
+npm run build
+
+# Build Windows x64 executable & NSIS installer (release/Saywise-Setup.exe)
+npm run dist:win
+```
+
+---
+
+## Troubleshooting
+
+- **Global shortcut not triggering**: Another app may have registered the same shortcut. Change the accelerator in **Settings → Shortcuts** (e.g., `Control+Alt+Space`).
+- **Microphone not capturing audio**: Verify Windows Privacy settings allow desktop apps to access the microphone, and select your device in **Settings → Audio** or the Dashboard dropdown.
+- **Text not pasting into elevated (Admin) apps**: Windows UIPI blocks `SendInput` from non-elevated apps into Administrator windows. Saywise automatically falls back to copying the text to your clipboard so you can paste manually with `Ctrl+V`.
+- **API timeout or 401/429 errors**: Verify your API key in **Settings → Transcription / AI Processing** and check your internet connection. Saywise automatically retries transient 429/5xx errors with exponential backoff.
+
+See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for reverse-engineering findings and architecture, and [docs/TESTING.md](./docs/TESTING.md) for the test report.
