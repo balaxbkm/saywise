@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { getLanguageName, LanguageSelection, SUPPORTED_LANGUAGES } from '../shared/languages';
 import { ProcessingMode, SaywiseSettings, SaywiseState } from '../shared/types';
+import logoDark from './assets/logo-dark.png';
+import logoLight from './assets/logo-light.png';
 import {
   DictionaryView,
   ScratchpadView,
@@ -65,16 +67,17 @@ function HubApp(): React.ReactElement {
     };
   }, []);
 
+  const theme = state?.settings.general.theme ?? 'dark';
+  const resolvedTheme: 'light' | 'dark' =
+    theme === 'system'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light'
+      : theme;
+
   useEffect(() => {
-    const theme = state?.settings.general.theme ?? 'dark';
-    const resolved =
-      theme === 'system'
-        ? window.matchMedia('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light'
-        : theme;
-    document.documentElement.setAttribute('data-theme', resolved);
-  }, [state?.settings.general.theme]);
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+  }, [resolvedTheme]);
 
   useEffect(() => {
     if (state?.status !== 'listening' || !state.recordingStartedAt) {
@@ -108,9 +111,11 @@ function HubApp(): React.ReactElement {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-top">
-            <div className="brand-icon">
-              <Mic size={14} />
-            </div>
+            <img
+              src={resolvedTheme === 'dark' ? logoLight : logoDark}
+              alt="Saywise"
+              className="brand-logo"
+            />
             <span>Saywise</span>
           </div>
           <div className="brand-tagline">Speak naturally. Write intelligently.</div>
