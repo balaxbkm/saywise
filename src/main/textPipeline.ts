@@ -72,9 +72,11 @@ async function fetchWithRetry(
     } catch (err) {
       clearTimeout(timer);
       const msg = err instanceof Error ? err.message : String(err);
+      const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+      const detail = cause?.code ? `${msg} (${cause.code})` : msg;
       lastError = msg.includes('aborted')
         ? new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`)
-        : new Error(`Network error: ${msg}`);
+        : new Error(`Network error: ${detail}`);
     }
     if (attempt < maxRetries) {
       await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
@@ -417,26 +419,29 @@ export async function transformText(input: TransformInput): Promise<string> {
       : raw;
 
   if (input.ai.llmProvider === 'gemini') {
-    const model = input.ai.llmModel || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(input.ai.llmApiKey)}`;
-    const res = await fetchWithRetry(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ parts: [{ text: userMessage }] }],
-        generationConfig: { temperature: 0.2 },
-      }),
-    });
-    if (!res.ok) {
-      throw new Error(`Gemini LLM failed (${res.status})`);
+    try {
+      const model = input.ai.llmModel || 'gemini-2.5-flash';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(input.ai.llmApiKey)}`;
+      const res = await fetchWithRetry(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ parts: [{ text: userMessage }] }],
+          generationConfig: { temperature: 0.2 },
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const out = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (out) return filterOffensiveWords(out);
+      }
+    } catch {
+      // Fall back to local cleanup so already-transcribed speech is never lost
     }
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const out = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return (
-      out ||
+    return filterOffensiveWords(
       applyLocalCleanup(raw, input.styles, input.dictionary, input.snippets, input.ai.processingMode)
     );
   }
@@ -467,29 +472,38 @@ export async function transformText(input: TransformInput): Promise<string> {
     headers['Authorization'] = `Bearer ${input.ai.llmApiKey}`;
   }
 
-  const res = await fetchWithRetry(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userMessage },
-      ],
-    }),
-  });
+  try {
+    const res = await fetchWithRetry(
+      `${baseUrl}/chat/completions`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userMessage },
+          ],
+        }),
+      },
+      25000,
+      isOllama ? 0 : 2
+    );
 
-  if (!res.ok) {
-    throw new Error(`LLM request failed (${res.status})`);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const out = data.choices?.[0]?.message?.content?.trim();
+      if (out) return filterOffensiveWords(out);
+    }
+  } catch {
+    // Gracefully fall back to local rule cleanup if Ollama/LLM is offline or unreachable
   }
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const out = data.choices?.[0]?.message?.content?.trim();
+
   return filterOffensiveWords(
-    out ||
-      applyLocalCleanup(raw, input.styles, input.dictionary, input.snippets, input.ai.processingMode)
+    applyLocalCleanup(raw, input.styles, input.dictionary, input.snippets, input.ai.processingMode)
   );
 }
 

@@ -246,4 +246,24 @@ describe('Global Shortcuts & API Error Handling', () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it('gracefully falls back to local cleanup when Ollama is offline', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('fetch failed'));
+    try {
+      const out = await transformText({
+        rawText: 'um hello everyone uh this is working offline',
+        mode: 'dictation',
+        activeApp: { processName: 'notepad', windowTitle: '', category: 'other' },
+        ai: { ...DEFAULT_SETTINGS.ai, llmProvider: 'ollama', llmApiKey: '', llmModel: 'llama3.2' },
+        styles: DEFAULT_SETTINGS.styles,
+        dictionary: [],
+        snippets: [],
+      });
+      expect(out).toBe('Hello everyone this is working offline.');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
