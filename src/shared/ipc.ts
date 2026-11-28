@@ -17,6 +17,8 @@ export const IPC_CHANNELS = {
   HISTORY_CLEAR: 'saywise:history:clear',
   HISTORY_REPROCESS: 'saywise:history:reprocess',
   OLLAMA_LIST_MODELS: 'saywise:ollama:list-models',
+  WHISPER_MODELS_STATUS: 'saywise:whisper:models-status',
+  WHISPER_DOWNLOAD_MODEL: 'saywise:whisper:download-model',
   UPDATER_CHECK: 'saywise:updater:check',
   NOTE_SAVE: 'saywise:note:save',
   NOTE_DELETE: 'saywise:note:delete',

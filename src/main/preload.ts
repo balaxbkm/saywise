@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   DictionaryEntry,
   DictationMode,
+  LocalWhisperModelId,
   ProcessAudioPayload,
   ProcessingMode,
   SaywiseSettings,
@@ -30,6 +31,8 @@ const CHANNELS = {
   HISTORY_CLEAR: 'saywise:history:clear',
   HISTORY_REPROCESS: 'saywise:history:reprocess',
   OLLAMA_LIST_MODELS: 'saywise:ollama:list-models',
+  WHISPER_MODELS_STATUS: 'saywise:whisper:models-status',
+  WHISPER_DOWNLOAD_MODEL: 'saywise:whisper:download-model',
   UPDATER_CHECK: 'saywise:updater:check',
   NOTE_SAVE: 'saywise:note:save',
   NOTE_DELETE: 'saywise:note:delete',
@@ -62,6 +65,16 @@ export interface SaywiseApi {
   clearHistory: () => Promise<void>;
   reprocessHistory: (id: string, processingMode: ProcessingMode) => Promise<string>;
   listOllamaModels: (baseUrl?: string) => Promise<string[]>;
+  getWhisperModelsStatus: () => Promise<
+    Array<{
+      id: LocalWhisperModelId;
+      label: string;
+      sizeLabel: string;
+      description: string;
+      installed: boolean;
+    }>
+  >;
+  downloadWhisperModel: (modelId: LocalWhisperModelId) => Promise<{ ok: boolean; message: string }>;
   checkForUpdates: () => Promise<{ status: string; version?: string; message?: string }>;
   saveNote: (note: Partial<ScratchpadNote> & { title: string; content: string }) => Promise<ScratchpadNote>;
   deleteNote: (id: string) => Promise<void>;
@@ -101,6 +114,8 @@ const api: SaywiseApi = {
   reprocessHistory: (id, processingMode) =>
     ipcRenderer.invoke(CHANNELS.HISTORY_REPROCESS, { id, processingMode }),
   listOllamaModels: (baseUrl) => ipcRenderer.invoke(CHANNELS.OLLAMA_LIST_MODELS, baseUrl),
+  getWhisperModelsStatus: () => ipcRenderer.invoke(CHANNELS.WHISPER_MODELS_STATUS),
+  downloadWhisperModel: (modelId) => ipcRenderer.invoke(CHANNELS.WHISPER_DOWNLOAD_MODEL, modelId),
   checkForUpdates: () => ipcRenderer.invoke(CHANNELS.UPDATER_CHECK),
   saveNote: (note) => ipcRenderer.invoke(CHANNELS.NOTE_SAVE, note),
   deleteNote: (id) => ipcRenderer.invoke(CHANNELS.NOTE_DELETE, id),

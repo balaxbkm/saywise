@@ -34,6 +34,8 @@ export type AsrProviderType =
   | 'custom_whisper'
   | 'local_demo';
 
+export type LocalWhisperModelId = 'tiny' | 'base' | 'small' | 'medium' | 'large-v3-turbo';
+
 export type LlmProviderType = 'openai' | 'groq' | 'gemini' | 'ollama' | 'local_rules';
 
 export interface ActiveAppContext {
@@ -117,6 +119,7 @@ export interface AudioSettings {
 
 export interface AiBackendSettings {
   asrProvider: AsrProviderType;
+  localWhisperModel: LocalWhisperModelId;
   asrApiKey: string;
   asrBaseUrl: string;
   asrModel: string;

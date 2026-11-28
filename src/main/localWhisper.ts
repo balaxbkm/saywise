@@ -2,17 +2,65 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import {
   detectLanguageFromText,
   normalizeLanguageCode,
   SupportedLanguageCode,
 } from '../shared/languages';
-import { AiBackendSettings, DictionaryEntry } from '../shared/types';
+import { AiBackendSettings, DictionaryEntry, LocalWhisperModelId } from '../shared/types';
 
 const execFileAsync = promisify(execFile);
 
 const BUNDLED_MODEL_FILENAME = 'ggml-tiny.bin';
+
+export interface LocalWhisperModelMeta {
+  id: LocalWhisperModelId;
+  filename: string;
+  label: string;
+  sizeLabel: string;
+  description: string;
+}
+
+export const LOCAL_WHISPER_MODELS: readonly LocalWhisperModelMeta[] = [
+  {
+    id: 'tiny',
+    filename: 'ggml-tiny.bin',
+    label: 'Tiny (Bundled)',
+    sizeLabel: '77 MB',
+    description: 'Fastest offline model, best for English. Limited accuracy on colloquial Tamil & regional dialects.',
+  },
+  {
+    id: 'base',
+    filename: 'ggml-base.bin',
+    label: 'Base',
+    sizeLabel: '148 MB',
+    description: 'Faster lightweight upgrade over Tiny.',
+  },
+  {
+    id: 'small',
+    filename: 'ggml-small.bin',
+    label: 'Small (Recommended for Colloquial / Tamil)',
+    sizeLabel: '488 MB',
+    description: 'Strong multilingual & colloquial accuracy (Tamil, Hindi, Telugu, Bengali, etc.) on CPU.',
+  },
+  {
+    id: 'medium',
+    filename: 'ggml-medium.bin',
+    label: 'Medium',
+    sizeLabel: '1.5 GB',
+    description: 'High multilingual & dialect accuracy; slower on CPU.',
+  },
+  {
+    id: 'large-v3-turbo',
+    filename: 'ggml-large-v3-turbo.bin',
+    label: 'Large v3 Turbo (Best Accuracy)',
+    sizeLabel: '1.6 GB',
+    description: 'Best offline accuracy for casual colloquial speech & mixed languages.',
+  },
+] as const;
 
 function getWhisperBaseDir(): string {
   if (typeof process.resourcesPath === 'string' && fs.existsSync(path.join(process.resourcesPath, 'whisper'))) {
@@ -29,20 +77,98 @@ export function getBundledModelPath(): string {
   return path.join(getWhisperBaseDir(), 'models', BUNDLED_MODEL_FILENAME);
 }
 
+export function getUserModelsDir(userDataDir?: string): string | null {
+  if (!userDataDir) return null;
+  return path.join(userDataDir, 'models');
+}
+
+export function resolveWhisperModelPath(
+  modelId: LocalWhisperModelId = 'tiny',
+  userDataDir?: string
+): string {
+  const meta = LOCAL_WHISPER_MODELS.find((m) => m.id === modelId) ?? LOCAL_WHISPER_MODELS[0];
+  const userDir = getUserModelsDir(userDataDir);
+  if (userDir) {
+    const userModelPath = path.join(userDir, meta.filename);
+    if (fs.existsSync(userModelPath)) return userModelPath;
+  }
+  const bundledCandidate = path.join(getWhisperBaseDir(), 'models', meta.filename);
+  if (fs.existsSync(bundledCandidate)) return bundledCandidate;
+  return getBundledModelPath();
+}
+
+export function getLocalWhisperModelStatus(userDataDir?: string): Array<{
+  id: LocalWhisperModelId;
+  label: string;
+  sizeLabel: string;
+  description: string;
+  installed: boolean;
+}> {
+  const userDir = getUserModelsDir(userDataDir);
+  return LOCAL_WHISPER_MODELS.map((m) => {
+    const inUser = userDir ? fs.existsSync(path.join(userDir, m.filename)) : false;
+    const inBundled = fs.existsSync(path.join(getWhisperBaseDir(), 'models', m.filename));
+    return {
+      id: m.id,
+      label: m.label,
+      sizeLabel: m.sizeLabel,
+      description: m.description,
+      installed: inUser || inBundled,
+    };
+  });
+}
+
+export async function downloadLocalWhisperModel(
+  modelId: LocalWhisperModelId,
+  userDataDir: string
+): Promise<{ ok: boolean; message: string }> {
+  const meta = LOCAL_WHISPER_MODELS.find((m) => m.id === modelId);
+  if (!meta) return { ok: false, message: `Unknown model: ${modelId}` };
+  const modelsDir = path.join(userDataDir, 'models');
+  fs.mkdirSync(modelsDir, { recursive: true });
+  const targetPath = path.join(modelsDir, meta.filename);
+  if (fs.existsSync(targetPath)) {
+    return { ok: true, message: `${meta.label} is already installed.` };
+  }
+
+  const tmpPath = `${targetPath}.tmp`;
+  const url = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${meta.filename}`;
+  const res = await fetch(url, { redirect: 'follow' });
+  if (!res.ok || !res.body) {
+    return { ok: false, message: `Download failed (HTTP ${res.status})` };
+  }
+
+  try {
+    const nodeStream = Readable.fromWeb(res.body as unknown as import('node:stream/web').ReadableStream);
+    await pipeline(nodeStream, fs.createWriteStream(tmpPath));
+    fs.renameSync(tmpPath, targetPath);
+    return { ok: true, message: `Downloaded ${meta.label} (${meta.sizeLabel}).` };
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup errors
+    }
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /**
  * Transcribes 16kHz mono PCM WAV audio completely offline using bundled whisper.cpp.
  */
 export async function transcribeWithLocalWhisper(
   wavBuffer: Buffer,
   ai: AiBackendSettings,
-  dictionary: DictionaryEntry[] = []
+  dictionary: DictionaryEntry[] = [],
+  userDataDir?: string
 ): Promise<{ text: string; detectedLanguage: SupportedLanguageCode }> {
   const cliPath = getWhisperCliPath();
   if (!fs.existsSync(cliPath)) {
     throw new Error(`Offline Whisper binary not found at ${cliPath}`);
   }
 
-  const modelPath = getBundledModelPath();
+  const modelId = ai.localWhisperModel ?? 'tiny';
+  const modelPath = resolveWhisperModelPath(modelId, userDataDir);
   if (!fs.existsSync(modelPath)) {
     throw new Error(`Offline Whisper model not found at ${modelPath}`);
   }
@@ -88,7 +214,7 @@ export async function transcribeWithLocalWhisper(
 
     await execFileAsync(cliPath, args, {
       windowsHide: true,
-      timeout: 45000,
+      timeout: modelId === 'tiny' ? 45000 : 120000,
     });
 
     if (fs.existsSync(jsonPath)) {

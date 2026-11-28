@@ -18,6 +18,7 @@ import {
   ActiveAppContext,
   DictationMode,
   DictationStatus,
+  LocalWhisperModelId,
   ProcessAudioPayload,
   ProcessingMode,
   SaywiseSettings,
@@ -25,6 +26,7 @@ import {
 } from '../shared/types';
 import { categorizeActiveApp, resolveEffectiveProcessingMode } from './appCategorizer';
 import { WindowsCredentialManager } from './credentials';
+import { downloadLocalWhisperModel, getLocalWhisperModelStatus } from './localWhisper';
 import { SaywiseStore } from './store';
 import { listOllamaModels, transcribeAudio, transformText } from './textPipeline';
 import { checkForUpdatesInteractive, initAutoUpdater } from './updater';
@@ -784,6 +786,14 @@ function setupIpc(): void {
 
   ipcMain.handle(IPC_CHANNELS.OLLAMA_LIST_MODELS, (_, baseUrl?: string) =>
     listOllamaModels(baseUrl)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.WHISPER_MODELS_STATUS, () =>
+    getLocalWhisperModelStatus(app.getPath('userData'))
+  );
+
+  ipcMain.handle(IPC_CHANNELS.WHISPER_DOWNLOAD_MODEL, (_, modelId: LocalWhisperModelId) =>
+    downloadLocalWhisperModel(modelId, app.getPath('userData'))
   );
 
   ipcMain.handle(IPC_CHANNELS.UPDATER_CHECK, () =>

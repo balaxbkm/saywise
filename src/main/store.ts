@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS: SaywiseSettings = {
   },
   ai: {
     asrProvider: 'local_whisper',
+    localWhisperModel: 'tiny',
     asrApiKey: '',
     asrBaseUrl: 'https://api.openai.com/v1',
     asrModel: 'whisper-1',

@@ -9,6 +9,7 @@ import {
   SUPPORTED_LANGUAGE_CODES,
 } from '../shared/languages';
 import { DEFAULT_SETTINGS, SaywiseStore } from './store';
+import { LOCAL_WHISPER_MODELS, resolveWhisperModelPath } from './localWhisper';
 import { filterOffensiveWords } from './profanityFilter';
 import {
   applyLocalCleanup,
@@ -289,5 +290,13 @@ describe('Global Shortcuts & API Error Handling', () => {
     });
     expect(store.getSnapshot().settings.audio.microphonePermission).toBe('denied');
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('provides larger local Whisper models and falls back to tiny if not downloaded', () => {
+    const ids = LOCAL_WHISPER_MODELS.map((m) => m.id);
+    expect(ids).toContain('small');
+    expect(ids).toContain('large-v3-turbo');
+    const resolved = resolveWhisperModelPath('small', os.tmpdir());
+    expect(resolved.endsWith('ggml-tiny.bin')).toBe(true);
   });
 });

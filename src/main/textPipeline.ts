@@ -89,19 +89,23 @@ function buildMultilingualAsrHint(ai: AiBackendSettings, dictionary: DictionaryE
   const parts: string[] = [];
   if (ai.language === 'auto') {
     parts.push(
-      `Preferred language: ${getLanguageName(ai.preferredLanguage)}. Detect the spoken language(s) automatically.`
+      `Preferred language: ${getLanguageName(ai.preferredLanguage)}. Detect the spoken language(s) automatically, including casual, colloquial, and regional spoken dialects.`
     );
   } else {
-    parts.push(`Spoken language: ${getLanguageName(ai.language)}.`);
+    parts.push(
+      `Spoken language: ${getLanguageName(ai.language)}, including casual, colloquial, and regional spoken dialects.`
+    );
   }
   if (ai.mixedLanguageMode && !ai.translateToEnglish) {
     parts.push(
-      `Preserve mixed-language / code-switched speech verbatim (e.g., ${INDIAN_ENGLISH_COMBINATIONS.join(', ')}). Never translate speech into English.`
+      `Preserve mixed-language / code-switched speech and colloquial phrasing verbatim (e.g., ${INDIAN_ENGLISH_COMBINATIONS.join(', ')}). Never translate speech into English.`
     );
   } else if (ai.translateToEnglish) {
-    parts.push('Transcribe and translate the spoken audio accurately into natural English.');
+    parts.push(
+      'Understand casual, colloquial, and regional spoken phrasing and translate the meaning accurately into natural English.'
+    );
   } else {
-    parts.push('Transcribe verbatim in the original spoken language. Do not translate.');
+    parts.push('Transcribe verbatim in the original spoken language and colloquial style. Do not translate.');
   }
   const vocab = dictionary.map((d) => d.word).slice(0, 30).join(', ');
   if (vocab) {
@@ -120,7 +124,7 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
 
   if (ai.asrProvider === 'local_whisper') {
     const pcmWav = wavBuffer && wavBuffer.length > 44 ? wavBuffer : audioBuffer;
-    const out = await transcribeWithLocalWhisper(pcmWav, ai, dictionary);
+    const out = await transcribeWithLocalWhisper(pcmWav, ai, dictionary, input.userDataDir);
     return { ...out, text: filterOffensiveWords(out.text) };
   }
 
@@ -373,8 +377,8 @@ function buildSystemPrompt(input: TransformInput): string {
       ? `Detected spoken language: ${getLanguageName(input.detectedLanguage)}.`
       : '',
     input.ai.translateToEnglish
-      ? 'Translate the text accurately into natural English while preserving technical terms and names.'
-      : 'CRITICAL: Preserve the original spoken language(s) (including mixed-language code-switching). Do NOT translate into English unless explicitly requested.',
+      ? 'Translate the text—including casual, colloquial, and regional spoken expressions—accurately into natural English while preserving technical terms and names.'
+      : 'CRITICAL: Preserve the original spoken language(s), colloquial/informal phrasing, and mixed-language code-switching. Do NOT translate into English or over-formalize regional dialects unless explicitly requested.',
     'Never output profanity, slurs, or offensive/unparliamentary language in any language.',
     'Preserve all names, numbers, and technical terms.',
     dictTerms ? `Preferred vocabulary/spellings: ${dictTerms}.` : '',

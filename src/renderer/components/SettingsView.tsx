@@ -11,6 +11,7 @@ import {
   AsrProviderType,
   InsertionMethod,
   LlmProviderType,
+  LocalWhisperModelId,
   ProcessingMode,
   SaywiseSettings,
   SaywiseState,
@@ -126,12 +127,23 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
   const [ollamaStatus, setOllamaStatus] = useState('');
   const [updateStatus, setUpdateStatus] = useState('');
+  const [whisperModels, setWhisperModels] = useState<
+    Array<{
+      id: LocalWhisperModelId;
+      label: string;
+      sizeLabel: string;
+      description: string;
+      installed: boolean;
+    }>
+  >([]);
+  const [whisperDownloadStatus, setWhisperDownloadStatus] = useState('');
 
   useEffect(() => {
     void navigator.mediaDevices
       ?.enumerateDevices()
       .then((list) => setDevices(list.filter((d) => d.kind === 'audioinput')))
       .catch(() => setDevices([]));
+    void window.saywise.getWhisperModelsStatus().then(setWhisperModels).catch(() => {});
   }, []);
 
   const flashSaved = () => {
@@ -496,6 +508,68 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               />
             </div>
           </div>
+
+          {ai.asrProvider === 'local_whisper' && (
+            <div className="stack" style={{ marginTop: 8 }}>
+              <div className="toggle-row" style={{ alignItems: 'flex-end', gap: 12 }}>
+                <div style={{ flex: 1 }}>
+                  <label className="field-label">Offline Whisper Model</label>
+                  <select
+                    className="select"
+                    value={ai.localWhisperModel ?? 'tiny'}
+                    onChange={(e) =>
+                      void update({
+                        ai: { ...ai, localWhisperModel: e.target.value as LocalWhisperModelId },
+                      })
+                    }
+                  >
+                    {(whisperModels.length > 0
+                      ? whisperModels
+                      : [
+                          {
+                            id: 'tiny' as LocalWhisperModelId,
+                            label: 'Tiny (Bundled)',
+                            sizeLabel: '77 MB',
+                            description: '',
+                            installed: true,
+                          },
+                        ]
+                    ).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label} — {m.sizeLabel} {m.installed ? '(Installed)' : '(Not downloaded)'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {(() => {
+                  const selected = whisperModels.find(
+                    (m) => m.id === (ai.localWhisperModel ?? 'tiny')
+                  );
+                  if (!selected || selected.installed) return null;
+                  return (
+                    <button
+                      className="btn btn-primary"
+                      onClick={async () => {
+                        setWhisperDownloadStatus(
+                          `Downloading ${selected.label} (${selected.sizeLabel})...`
+                        );
+                        const res = await window.saywise.downloadWhisperModel(selected.id);
+                        setWhisperDownloadStatus(res.message);
+                        const updated = await window.saywise.getWhisperModelsStatus();
+                        setWhisperModels(updated);
+                      }}
+                    >
+                      Download Model
+                    </button>
+                  );
+                })()}
+              </div>
+              <div className="page-subtitle">
+                {whisperDownloadStatus ||
+                  'Note: The bundled Tiny model (77 MB) is fast for English but weak on casual colloquial Tamil & regional dialects. Download Small (488 MB) or Large v3 Turbo (1.6 GB) for offline colloquial accuracy, or use Groq Whisper / Gemini.'}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
