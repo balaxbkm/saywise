@@ -43,7 +43,7 @@ export const LOCAL_WHISPER_MODELS: readonly LocalWhisperModelMeta[] = [
     filename: 'ggml-small.bin',
     label: 'Small (Recommended for Colloquial / Tamil)',
     sizeLabel: '488 MB',
-    description: 'Strong multilingual & colloquial accuracy (Tamil, Hindi, Telugu, Bengali, etc.) on CPU.',
+    description: 'Strong multilingual & colloquial accuracy (English, Hindi, Tamil) on CPU.',
   },
   {
     id: 'medium',
@@ -377,10 +377,13 @@ export async function transcribeWithLocalWhisper(
         .replace(/\s+/g, ' ')
         .trim();
       const norm = normalizeLanguageCode(parsed.result?.language);
+      const scriptLang = detectLanguageFromText(text, ai.preferredLanguage);
       const detectedLanguage =
         ai.language !== 'auto'
           ? ai.language
-          : (norm ?? detectLanguageFromText(text, ai.preferredLanguage));
+          : scriptLang !== ai.preferredLanguage
+            ? scriptLang
+            : (norm ?? scriptLang);
       return { text, detectedLanguage };
     }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
+import { isSupportedLanguageCode } from '../shared/languages';
 import {
   DictionaryEntry,
   SaywiseSettings,
@@ -53,12 +54,12 @@ export const DEFAULT_SETTINGS: SaywiseSettings = {
     asrProvider: 'local_whisper',
     localWhisperModel: 'small',
     asrApiKey: '',
-    asrBaseUrl: 'https://api.openai.com/v1',
-    asrModel: 'whisper-1',
-    llmProvider: 'ollama',
+    asrBaseUrl: '',
+    asrModel: '',
+    llmProvider: 'local_rules',
     llmApiKey: '',
-    llmBaseUrl: 'http://127.0.0.1:11434/v1',
-    llmModel: 'llama3.2',
+    llmBaseUrl: '',
+    llmModel: '',
     language: 'auto',
     preferredLanguage: 'en',
     mixedLanguageMode: true,
@@ -152,11 +153,18 @@ function sanitizeSettingsForDisk(settings: SaywiseSettings): SaywiseSettings {
 
 function mergeSettings(parsed?: Partial<SaywiseSettings>): SaywiseSettings {
   const defaults = createDefaultData().settings;
+  const mergedAi = { ...defaults.ai, ...parsed?.ai };
+  if (mergedAi.language !== 'auto' && !isSupportedLanguageCode(mergedAi.language)) {
+    mergedAi.language = 'auto';
+  }
+  if (!isSupportedLanguageCode(mergedAi.preferredLanguage)) {
+    mergedAi.preferredLanguage = 'en';
+  }
   return {
     general: { ...defaults.general, ...parsed?.general },
     shortcuts: { ...defaults.shortcuts, ...parsed?.shortcuts },
     audio: { ...defaults.audio, ...parsed?.audio },
-    ai: { ...defaults.ai, ...parsed?.ai },
+    ai: mergedAi,
     styles: { ...defaults.styles, ...parsed?.styles },
   };
 }

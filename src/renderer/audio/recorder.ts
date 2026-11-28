@@ -126,6 +126,9 @@ export class VoiceRecorder {
     this.startedAt = Date.now();
 
     this.audioCtx = new AudioContext();
+    if (this.audioCtx.state === 'suspended') {
+      await this.audioCtx.resume();
+    }
     this.sampleRate = this.audioCtx.sampleRate || 48000;
     const source = this.audioCtx.createMediaStreamSource(this.stream);
 

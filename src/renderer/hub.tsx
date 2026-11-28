@@ -283,7 +283,7 @@ function HubApp(): React.ReactElement {
                       })
                     }
                   >
-                    <option value="auto">Auto-Detect (10 Languages)</option>
+                    <option value="auto">Auto-Detect (English, Hindi, Tamil)</option>
                     {SUPPORTED_LANGUAGES.map((l) => (
                       <option key={l.code} value={l.code}>
                         {l.name}

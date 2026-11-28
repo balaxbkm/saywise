@@ -195,3 +195,94 @@ export interface ProcessAudioPayload {
   mode: DictationMode;
   targetScratchpadNoteId?: string;
 }
+
+export interface ProviderPreset {
+  model: string;
+  baseUrl: string;
+  needsApiKey: boolean;
+  showModel: boolean;
+  showBaseUrl: boolean;
+}
+
+export const ASR_PROVIDER_DEFAULTS: Record<AsrProviderType, ProviderPreset> = {
+  local_whisper: {
+    model: '',
+    baseUrl: '',
+    needsApiKey: false,
+    showModel: false,
+    showBaseUrl: false,
+  },
+  openai: {
+    model: 'whisper-1',
+    baseUrl: 'https://api.openai.com/v1',
+    needsApiKey: true,
+    showModel: true,
+    showBaseUrl: true,
+  },
+  groq: {
+    model: 'whisper-large-v3-turbo',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    needsApiKey: true,
+    showModel: true,
+    showBaseUrl: true,
+  },
+  gemini: {
+    model: 'gemini-2.5-flash',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    needsApiKey: true,
+    showModel: true,
+    showBaseUrl: false,
+  },
+  custom_whisper: {
+    model: 'whisper-1',
+    baseUrl: 'http://127.0.0.1:8000/v1',
+    needsApiKey: true,
+    showModel: true,
+    showBaseUrl: true,
+  },
+  local_demo: {
+    model: '',
+    baseUrl: '',
+    needsApiKey: false,
+    showModel: false,
+    showBaseUrl: false,
+  },
+};
+
+export const LLM_PROVIDER_DEFAULTS: Record<LlmProviderType, ProviderPreset> = {
+  local_rules: {
+    model: '',
+    baseUrl: '',
+    needsApiKey: false,
+    showModel: false,
+    showBaseUrl: false,
+  },
+  ollama: {
+    model: 'llama3.2',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    needsApiKey: false,
+    showModel: true,
+    showBaseUrl: true,
+  },
+  openai: {
+    model: 'gpt-4o-mini',
+    baseUrl: 'https://api.openai.com/v1',
+    needsApiKey: true,
+    showModel: true,
+    showBaseUrl: true,
+  },
+  groq: {
+    model: 'llama-3.3-70b-versatile',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    needsApiKey: true,
+    showModel: true,
+    showBaseUrl: true,
+  },
+  gemini: {
+    model: 'gemini-2.5-flash',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    needsApiKey: true,
+    showModel: true,
+    showBaseUrl: false,
+  },
+};

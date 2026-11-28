@@ -9,6 +9,7 @@ import {
   SUPPORTED_LANGUAGE_CODES,
 } from '../shared/languages';
 import { DEFAULT_SETTINGS, SaywiseStore } from './store';
+import { ASR_PROVIDER_DEFAULTS, LLM_PROVIDER_DEFAULTS } from '../shared/types';
 import { buildWhisperCliArgs, LOCAL_WHISPER_MODELS, resolveWhisperModelPath } from './localWhisper';
 import { filterOffensiveWords } from './profanityFilter';
 import {
@@ -19,34 +20,16 @@ import {
 } from './textPipeline';
 import { acceleratorToWin32Vks } from './winHelper';
 
-describe('Multilingual Support (10 Languages in Requested Order)', () => {
-  it('supports all 10 languages in the exact requested order', () => {
-    expect(SUPPORTED_LANGUAGES).toHaveLength(10);
-    expect(SUPPORTED_LANGUAGE_CODES).toEqual([
-      'en',
-      'hi',
-      'ta',
-      'ar',
-      'bn',
-      'zh',
-      'te',
-      'fr',
-      'ru',
-      'es',
-    ]);
+describe('Multilingual Support (English, Hindi, Tamil)', () => {
+  it('supports only English, Hindi, and Tamil in exact order', () => {
+    expect(SUPPORTED_LANGUAGES).toHaveLength(3);
+    expect(SUPPORTED_LANGUAGE_CODES).toEqual(['en', 'hi', 'ta']);
   });
 
   it.each([
     ['en', 'Hello, this is a Windows desktop voice test.'],
     ['hi', 'नमस्ते, यह हिंदी आवाज़ परीक्षण है।'],
     ['ta', 'வணக்கம், இது தமிழ் குரல் சோதனை.'],
-    ['ar', 'مرحبا، هذا اختبار صوتي باللغة العربية.'],
-    ['bn', 'নমস্কার, এটি বাংলা ভয়েস পরীক্ষা।'],
-    ['zh', '你好，这是一个简体中文语音测试。'],
-    ['te', 'నమస్కారం, ఇది తెలుగు వాయిస్ పరీక్ష.'],
-    ['fr', 'Bonjour, merci beaucoup pour votre aide aujourd’hui.'],
-    ['ru', 'Привет, это голосовой тест на русском языке.'],
-    ['es', 'Hola, ¿cómo estás? Muchas gracias por tu ayuda.'],
   ] as const)('detects %s script/language accurately', (expected, sample) => {
     expect(detectLanguageFromText(sample, 'en')).toBe(expected);
   });
@@ -77,22 +60,19 @@ describe('Multilingual Support (10 Languages in Requested Order)', () => {
     expect(cleanedHi).toContain('TypeScript');
   });
 
-  it('normalizes provider language names and ISO codes', () => {
-    expect(normalizeLanguageCode('Tamil')).toBe('ta');
+  it('normalizes provider language names and ISO codes for kept languages only', () => {
+    expect(normalizeLanguageCode('English')).toBe('en');
     expect(normalizeLanguageCode('Hindi')).toBe('hi');
-    expect(normalizeLanguageCode('zh-CN')).toBe('zh');
-    expect(normalizeLanguageCode('Arabic')).toBe('ar');
-    expect(normalizeLanguageCode('Bengali')).toBe('bn');
-    expect(normalizeLanguageCode('Telugu')).toBe('te');
-    expect(normalizeLanguageCode('French')).toBe('fr');
-    expect(normalizeLanguageCode('Russian')).toBe('ru');
-    expect(normalizeLanguageCode('Spanish')).toBe('es');
+    expect(normalizeLanguageCode('Tamil')).toBe('ta');
+    expect(normalizeLanguageCode('ta-IN')).toBe('ta');
+    expect(normalizeLanguageCode('French')).toBeNull();
+    expect(normalizeLanguageCode('Spanish')).toBeNull();
     expect(normalizeLanguageCode('unknown-lang')).toBeNull();
   });
 
   it('uses preferred fallback language when script is ambiguous', () => {
     expect(detectLanguageFromText('ok 123', 'ta')).toBe('ta');
-    expect(detectLanguageFromText('c est bon', 'fr')).toBe('fr');
+    expect(detectLanguageFromText('hello world', 'en')).toBe('en');
     expect(detectLanguageFromText('   ', 'hi')).toBe('hi');
   });
 });
@@ -125,8 +105,6 @@ describe('AI Processing Modes & Technical Vocabulary', () => {
     expect(DEFAULT_SETTINGS.general.theme).toBe('dark');
     expect(filterOffensiveWords('Hello fuck world')).toBe('Hello *** world');
     expect(filterOffensiveWords('यह चूतिया बात है')).toBe('यह *** बात है');
-    expect(filterOffensiveWords('это блядь тест')).toBe('это *** тест');
-    expect(filterOffensiveWords('Hola mierda amigo')).toBe('Hola *** amigo');
     expect(filterOffensiveWords('Normal clean sentence')).toBe('Normal clean sentence');
   });
 });
@@ -326,5 +304,119 @@ describe('Global Shortcuts & API Error Handling', () => {
     expect(tinyArgs[tinyArgs.indexOf('-bo') + 1]).toBe('2');
     expect(tinyArgs[tinyArgs.indexOf('-l') + 1]).toBe('auto');
     expect(tinyArgs).not.toContain('-tr');
+  });
+
+  it('defaults to Built-in Offline Whisper ASR and Local Rule-Based Cleanup LLM without API keys', async () => {
+    expect(DEFAULT_SETTINGS.ai.asrProvider).toBe('local_whisper');
+    expect(DEFAULT_SETTINGS.ai.localWhisperModel).toBe('small');
+    expect(DEFAULT_SETTINGS.ai.asrModel).toBe('');
+    expect(DEFAULT_SETTINGS.ai.asrBaseUrl).toBe('');
+    expect(DEFAULT_SETTINGS.ai.llmProvider).toBe('local_rules');
+    expect(DEFAULT_SETTINGS.ai.llmModel).toBe('');
+    expect(DEFAULT_SETTINGS.ai.llmBaseUrl).toBe('');
+    expect(DEFAULT_SETTINGS.ai.language).toBe('auto');
+
+    const cleaned = await transformText({
+      rawText: 'um hello saywise team today',
+      mode: 'dictation',
+      activeApp: { processName: 'notepad', windowTitle: '', category: 'other' },
+      ai: DEFAULT_SETTINGS.ai,
+      styles: DEFAULT_SETTINGS.styles,
+      dictionary: [{ id: 'd1', word: 'Saywise', starred: true, createdAt: '2026-01-01T00:00:00Z' }],
+      snippets: [],
+      detectedLanguage: 'en',
+    });
+    expect(cleaned).toBe('Hello Saywise team today.');
+  });
+
+  it('exposes automatic model, baseUrl, and field visibility presets for every ASR and LLM provider', () => {
+    expect(ASR_PROVIDER_DEFAULTS.local_whisper).toEqual({
+      model: '',
+      baseUrl: '',
+      needsApiKey: false,
+      showModel: false,
+      showBaseUrl: false,
+    });
+    expect(ASR_PROVIDER_DEFAULTS.groq).toEqual({
+      model: 'whisper-large-v3-turbo',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      needsApiKey: true,
+      showModel: true,
+      showBaseUrl: true,
+    });
+    expect(ASR_PROVIDER_DEFAULTS.gemini.showBaseUrl).toBe(false);
+    expect(ASR_PROVIDER_DEFAULTS.gemini.model).toBe('gemini-2.5-flash');
+    expect(LLM_PROVIDER_DEFAULTS.local_rules.needsApiKey).toBe(false);
+    expect(LLM_PROVIDER_DEFAULTS.local_rules.showModel).toBe(false);
+    expect(LLM_PROVIDER_DEFAULTS.ollama.needsApiKey).toBe(false);
+    expect(LLM_PROVIDER_DEFAULTS.ollama.model).toBe('llama3.2');
+    expect(LLM_PROVIDER_DEFAULTS.groq.model).toBe('llama-3.3-70b-versatile');
+    expect(LLM_PROVIDER_DEFAULTS.groq.baseUrl).toBe('https://api.groq.com/openai/v1');
+  });
+
+  it('supports Groq Whisper Ultra-Fast ASR and Groq LLM when configured with auto-detect + dictionary hints', async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      calls.push({ url, body: init?.body });
+      if (url.includes('/audio/transcriptions')) {
+        return new Response(
+          JSON.stringify({ text: 'Saywise Groq test வணக்கம்', language: 'tamil' }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: 'Saywise Groq test வணக்கம்.' } }] }),
+        { status: 200 }
+      );
+    });
+
+    try {
+      const groqAi = {
+        ...DEFAULT_SETTINGS.ai,
+        asrProvider: 'groq' as const,
+        asrModel: 'whisper-large-v3-turbo',
+        asrApiKey: 'gsk_test_key',
+        llmProvider: 'groq' as const,
+        llmModel: 'llama-3.3-70b-versatile',
+        llmApiKey: 'gsk_test_key',
+      };
+      const asrResult = await transcribeAudio({
+        audioBuffer: Buffer.from('fake-audio'),
+        mimeType: 'audio/webm',
+        ai: groqAi,
+        dictionary: [
+          { id: 'd1', word: 'Saywise', starred: true, createdAt: '2026-01-01T00:00:00Z' },
+          { id: 'd2', word: 'Vitest', starred: false, createdAt: '2026-01-01T00:00:00Z' },
+        ],
+      });
+
+      expect(asrResult.text).toBe('Saywise Groq test வணக்கம்');
+      expect(asrResult.detectedLanguage).toBe('ta');
+      expect(calls[0].url).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
+      const form = calls[0].body as FormData;
+      expect(form.get('model')).toBe('whisper-large-v3-turbo');
+      expect(form.get('response_format')).toBe('verbose_json');
+      expect(String(form.get('prompt'))).toContain('Vocabulary hints: Saywise, Vitest.');
+
+      const llmOut = await transformText({
+        rawText: asrResult.text,
+        mode: 'dictation',
+        activeApp: { processName: 'notepad', windowTitle: '', category: 'other' },
+        ai: groqAi,
+        styles: DEFAULT_SETTINGS.styles,
+        dictionary: [{ id: 'd1', word: 'Saywise', starred: true, createdAt: '2026-01-01T00:00:00Z' }],
+        snippets: [],
+        detectedLanguage: asrResult.detectedLanguage,
+      });
+
+      expect(llmOut).toBe('Saywise Groq test வணக்கம்.');
+      expect(calls[1].url).toBe('https://api.groq.com/openai/v1/chat/completions');
+      const llmPayload = JSON.parse(String(calls[1].body));
+      expect(llmPayload.model).toBe('llama-3.3-70b-versatile');
+      expect(llmPayload.messages[0].content).toContain('Preferred vocabulary/spellings: Saywise.');
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

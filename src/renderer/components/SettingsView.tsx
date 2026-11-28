@@ -8,8 +8,10 @@ import {
   SupportedLanguageCode,
 } from '../../shared/languages';
 import {
+  ASR_PROVIDER_DEFAULTS,
   AsrProviderType,
   InsertionMethod,
+  LLM_PROVIDER_DEFAULTS,
   LlmProviderType,
   LocalWhisperModelId,
   ProcessingMode,
@@ -181,6 +183,8 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
 
   const { general, shortcuts, audio, ai } = state.settings;
   const providerSupport = PROVIDER_LANGUAGE_SUPPORT[ai.asrProvider] ?? PROVIDER_LANGUAGE_SUPPORT.local_demo;
+  const asrPreset = ASR_PROVIDER_DEFAULTS[ai.asrProvider] ?? ASR_PROVIDER_DEFAULTS.local_whisper;
+  const llmPreset = LLM_PROVIDER_DEFAULTS[ai.llmProvider] ?? LLM_PROVIDER_DEFAULTS.local_rules;
 
   return (
     <div>
@@ -188,7 +192,7 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
         <div>
           <h1 className="page-title">Settings</h1>
           <p className="page-subtitle">
-            Configure shortcuts, multilingual ASR (10 languages), AI processing modes, privacy, and Windows behavior.
+            Configure shortcuts, multilingual ASR (English, Hindi, Tamil), AI processing modes, privacy, and Windows behavior.
           </p>
         </div>
         {savedNotice && (
@@ -237,6 +241,11 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               <option value="push_to_talk">Push-to-Talk (Hold to record, release to transcribe)</option>
               <option value="toggle">Toggle Mode (Press once to start, press again to stop)</option>
             </select>
+            <div className="page-subtitle" style={{ marginTop: 6 }}>
+              {general.recordingMode === 'push_to_talk'
+                ? `Active shortcut: Hold ${shortcuts.pushToTalk} to dictate, release to transcribe.`
+                : `Active shortcut: Press ${shortcuts.handsFreeToggle} to start, press again to stop.`}
+            </div>
           </div>
           <div className="toggle-row">
             <div>
@@ -374,16 +383,19 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
             Click <strong>Record</strong> and press any key combination (e.g., <code>Control+Space</code>), or type an accelerator directly. Press <code>Esc</code> to cancel.
           </p>
           <div className="field-grid">
-            <ShortcutRecorder
-              label="Push-to-Talk (Hold)"
-              value={shortcuts.pushToTalk}
-              onChange={(v) => void update({ shortcuts: { ...shortcuts, pushToTalk: v } })}
-            />
-            <ShortcutRecorder
-              label="Hands-Free Toggle"
-              value={shortcuts.handsFreeToggle}
-              onChange={(v) => void update({ shortcuts: { ...shortcuts, handsFreeToggle: v } })}
-            />
+            {general.recordingMode === 'push_to_talk' ? (
+              <ShortcutRecorder
+                label="Push-to-Talk (Hold) — Active Mode"
+                value={shortcuts.pushToTalk}
+                onChange={(v) => void update({ shortcuts: { ...shortcuts, pushToTalk: v } })}
+              />
+            ) : (
+              <ShortcutRecorder
+                label="Hands-Free Toggle — Active Mode"
+                value={shortcuts.handsFreeToggle}
+                onChange={(v) => void update({ shortcuts: { ...shortcuts, handsFreeToggle: v } })}
+              />
+            )}
             <ShortcutRecorder
               label="Command Mode (Transform Selection)"
               value={shortcuts.commandMode}
@@ -400,75 +412,89 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
 
       {subTab === 'languages' && (
         <div className="card stack">
-          <div className="field-grid">
-            <div>
-              <label className="field-label">Spoken Language Mode</label>
-              <select
-                className="select"
-                value={ai.language}
-                onChange={(e) =>
-                  void update({ ai: { ...ai, language: e.target.value as LanguageSelection } })
-                }
-              >
-                <option value="auto">Automatic Language Detection</option>
-                {SUPPORTED_LANGUAGES.map((lang) => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.name} ({lang.nativeName})
-                  </option>
-                ))}
-              </select>
+          {ai.asrProvider === 'local_demo' ? (
+            <div className="page-subtitle">
+              Local Demo (Simulated) is selected under Transcription. Switch to Built-in Offline Whisper or a cloud ASR provider to configure language detection and translation.
             </div>
-            <div>
-              <label className="field-label">Preferred / Fallback Language</label>
-              <select
-                className="select"
-                value={ai.preferredLanguage}
-                onChange={(e) =>
-                  void update({
-                    ai: { ...ai, preferredLanguage: e.target.value as SupportedLanguageCode },
-                  })
-                }
-              >
-                {SUPPORTED_LANGUAGES.map((lang) => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.name} ({lang.nativeName})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="toggle-row">
-            <div>
-              <strong>Multilingual &amp; Code-Switching Priority</strong>
-              <div className="page-subtitle">
-                Optimized for {INDIAN_ENGLISH_COMBINATIONS.join(', ')} without translating to English
+          ) : (
+            <>
+              <div className="field-grid">
+                <div>
+                  <label className="field-label">Spoken Language Mode</label>
+                  <select
+                    className="select"
+                    value={ai.language}
+                    onChange={(e) =>
+                      void update({ ai: { ...ai, language: e.target.value as LanguageSelection } })
+                    }
+                  >
+                    <option value="auto">Automatic Language Detection</option>
+                    {SUPPORTED_LANGUAGES.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.name} ({lang.nativeName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {ai.language === 'auto' && (
+                  <div>
+                    <label className="field-label">Preferred / Fallback Language</label>
+                    <select
+                      className="select"
+                      value={ai.preferredLanguage}
+                      onChange={(e) =>
+                        void update({
+                          ai: { ...ai, preferredLanguage: e.target.value as SupportedLanguageCode },
+                        })
+                      }
+                    >
+                      {SUPPORTED_LANGUAGES.map((lang) => (
+                        <option key={lang.code} value={lang.code}>
+                          {lang.name} ({lang.nativeName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={ai.mixedLanguageMode}
-              onChange={(e) =>
-                void update({ ai: { ...ai, mixedLanguageMode: e.target.checked } })
-              }
-            />
-          </div>
 
-          <div className="toggle-row">
-            <div>
-              <strong>Translate Speech to English</strong>
-              <div className="page-subtitle">
-                Automatically translate spoken speech from any supported language into English
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={ai.translateToEnglish}
-              onChange={(e) =>
-                void update({ ai: { ...ai, translateToEnglish: e.target.checked } })
-              }
-            />
-          </div>
+              {!ai.translateToEnglish && (
+                <div className="toggle-row">
+                  <div>
+                    <strong>Multilingual &amp; Code-Switching Priority</strong>
+                    <div className="page-subtitle">
+                      Optimized for {INDIAN_ENGLISH_COMBINATIONS.join(', ')} without translating to English
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={ai.mixedLanguageMode}
+                    onChange={(e) =>
+                      void update({ ai: { ...ai, mixedLanguageMode: e.target.checked } })
+                    }
+                  />
+                </div>
+              )}
+
+              {ai.language !== 'en' && (
+                <div className="toggle-row">
+                  <div>
+                    <strong>Translate Speech to English</strong>
+                    <div className="page-subtitle">
+                      Automatically translate spoken speech from Hindi or Tamil into English
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={ai.translateToEnglish}
+                    onChange={(e) =>
+                      void update({ ai: { ...ai, translateToEnglish: e.target.checked } })
+                    }
+                  />
+                </div>
+              )}
+            </>
+          )}
 
           <div
             style={{
@@ -491,9 +517,18 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               <select
                 className="select"
                 value={ai.asrProvider}
-                onChange={(e) =>
-                  void update({ ai: { ...ai, asrProvider: e.target.value as AsrProviderType } })
-                }
+                onChange={(e) => {
+                  const provider = e.target.value as AsrProviderType;
+                  const preset = ASR_PROVIDER_DEFAULTS[provider];
+                  void update({
+                    ai: {
+                      ...ai,
+                      asrProvider: provider,
+                      asrModel: preset.model,
+                      asrBaseUrl: preset.baseUrl,
+                    },
+                  });
+                }}
               >
                 <option value="local_whisper">Built-in Offline Whisper (100% Offline)</option>
                 <option value="openai">OpenAI Whisper</option>
@@ -503,34 +538,57 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
                 <option value="local_demo">Local Demo (Simulated)</option>
               </select>
             </div>
-            <div>
-              <label className="field-label">ASR Model</label>
-              <input
-                className="input"
-                value={ai.asrModel}
-                placeholder="whisper-1 / whisper-large-v3-turbo / gemini-2.5-flash"
-                onChange={(e) => void update({ ai: { ...ai, asrModel: e.target.value } })}
-              />
-            </div>
-            <div>
-              <label className="field-label">ASR API Key (Windows Credential Manager)</label>
-              <input
-                className="input"
-                type="password"
-                value={ai.asrApiKey}
-                placeholder="sk-... / gsk_... / AIza..."
-                onChange={(e) => void update({ ai: { ...ai, asrApiKey: e.target.value } })}
-              />
-            </div>
-            <div>
-              <label className="field-label">ASR Base URL (OpenAI / Custom Whisper)</label>
-              <input
-                className="input"
-                value={ai.asrBaseUrl}
-                onChange={(e) => void update({ ai: { ...ai, asrBaseUrl: e.target.value } })}
-              />
-            </div>
+            {asrPreset.showModel && (
+              <div>
+                <label className="field-label">ASR Model</label>
+                <input
+                  className="input"
+                  value={ai.asrModel}
+                  placeholder={asrPreset.model || 'whisper-1'}
+                  onChange={(e) => void update({ ai: { ...ai, asrModel: e.target.value } })}
+                />
+              </div>
+            )}
+            {asrPreset.needsApiKey && (
+              <div>
+                <label className="field-label">
+                  {ai.asrProvider === 'custom_whisper'
+                    ? 'ASR API Key (Optional)'
+                    : 'ASR API Key (Windows Credential Manager)'}
+                </label>
+                <input
+                  className="input"
+                  type="password"
+                  value={ai.asrApiKey}
+                  placeholder={
+                    ai.asrProvider === 'groq'
+                      ? 'gsk_...'
+                      : ai.asrProvider === 'gemini'
+                        ? 'AIza...'
+                        : 'sk-...'
+                  }
+                  onChange={(e) => void update({ ai: { ...ai, asrApiKey: e.target.value } })}
+                />
+              </div>
+            )}
+            {asrPreset.showBaseUrl && (
+              <div>
+                <label className="field-label">ASR Base URL</label>
+                <input
+                  className="input"
+                  value={ai.asrBaseUrl}
+                  placeholder={asrPreset.baseUrl}
+                  onChange={(e) => void update({ ai: { ...ai, asrBaseUrl: e.target.value } })}
+                />
+              </div>
+            )}
           </div>
+
+          {ai.asrProvider === 'local_demo' && (
+            <div className="page-subtitle">
+              Simulated offline demo mode returns placeholder text for UI testing and does not require an API key or Whisper model.
+            </div>
+          )}
 
           {ai.asrProvider === 'local_whisper' && (
             <div className="stack" style={{ marginTop: 8 }}>
@@ -669,152 +727,176 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
             />
           </div>
 
-          <div className="toggle-row">
-            <div>
-              <strong>Auto-switch mode by active app</strong>
-              <div className="page-subtitle">
-                Automatically use Developer in editors/terminals, Email in mail apps, and Message in chat apps
-              </div>
+          {!ai.aiProcessingEnabled ? (
+            <div className="page-subtitle">
+              AI text processing is disabled. Raw speech transcription will be inserted directly without grammar cleanup or formatting.
             </div>
-            <input
-              type="checkbox"
-              checked={general.autoSwitchProcessingMode}
-              onChange={(e) =>
-                void update({
-                  general: { ...general, autoSwitchProcessingMode: e.target.checked },
-                })
-              }
-            />
-          </div>
-
-          <div className="field-grid">
-            <div>
-              <label className="field-label">Processing Mode</label>
-              <select
-                className="select"
-                value={ai.processingMode}
-                disabled={!ai.aiProcessingEnabled}
-                onChange={(e) =>
-                  void update({ ai: { ...ai, processingMode: e.target.value as ProcessingMode } })
-                }
-              >
-                <option value="natural">Natural (Preserve original speech &amp; wording)</option>
-                <option value="clean">Clean (Fix grammar &amp; remove fillers)</option>
-                <option value="professional">Professional (Polished business tone)</option>
-                <option value="email">Email (Structured email format)</option>
-                <option value="message">Message (Concise chat message)</option>
-                <option value="developer">Developer (Preserve code, APIs &amp; identifiers)</option>
-                <option value="custom">Custom (User-defined instructions)</option>
-              </select>
-            </div>
-            <div>
-              <label className="field-label">Text Transformation (LLM) Provider</label>
-              <select
-                className="select"
-                value={ai.llmProvider}
-                disabled={!ai.aiProcessingEnabled}
-                onChange={(e) => {
-                  const provider = e.target.value as LlmProviderType;
-                  void update({
-                    ai: {
-                      ...ai,
-                      llmProvider: provider,
-                      llmModel:
-                        provider === 'ollama' && (!ai.llmModel || ai.llmModel === 'gpt-4o-mini')
-                          ? 'llama3.2'
-                          : ai.llmModel,
-                    },
-                  });
-                }}
-              >
-                <option value="local_rules">Local Rule-Based Cleanup (Offline)</option>
-                <option value="ollama">Ollama (100% Offline Local LLM)</option>
-                <option value="openai">OpenAI Chat Completions</option>
-                <option value="groq">Groq LLM</option>
-                <option value="gemini">Google Gemini</option>
-              </select>
-            </div>
-            <div>
-              <label className="field-label">LLM Model</label>
-              {ai.llmProvider === 'ollama' && ollamaModels.length > 0 ? (
-                <select
-                  className="select"
-                  value={ai.llmModel}
-                  disabled={!ai.aiProcessingEnabled}
-                  onChange={(e) => void update({ ai: { ...ai, llmModel: e.target.value } })}
-                >
-                  {ollamaModels.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              ) : (
+          ) : (
+            <>
+              <div className="toggle-row">
+                <div>
+                  <strong>Auto-switch mode by active app</strong>
+                  <div className="page-subtitle">
+                    Automatically use Developer in editors/terminals, Email in mail apps, and Message in chat apps
+                  </div>
+                </div>
                 <input
-                  className="input"
-                  value={ai.llmModel}
-                  disabled={!ai.aiProcessingEnabled}
-                  placeholder={
-                    ai.llmProvider === 'ollama'
-                      ? 'llama3.2 / qwen2.5:7b'
-                      : 'gpt-4o-mini / llama-3.3-70b-versatile / gemini-2.5-flash'
+                  type="checkbox"
+                  checked={general.autoSwitchProcessingMode}
+                  onChange={(e) =>
+                    void update({
+                      general: { ...general, autoSwitchProcessingMode: e.target.checked },
+                    })
                   }
-                  onChange={(e) => void update({ ai: { ...ai, llmModel: e.target.value } })}
                 />
-              )}
-            </div>
-            {ai.llmProvider === 'ollama' ? (
-              <div>
-                <label className="field-label">Local Ollama Models</label>
-                <div className="row" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={async () => {
-                      setOllamaStatus('Detecting...');
-                      const models = await window.saywise.listOllamaModels(ai.llmBaseUrl);
-                      setOllamaModels(models);
-                      if (models.length > 0) {
-                        setOllamaStatus(`Found ${models.length} model(s)`);
-                        if (!models.includes(ai.llmModel)) {
-                          void update({ ai: { ...ai, llmModel: models[0] } });
-                        }
-                      } else {
-                        setOllamaStatus('Ollama not detected at 127.0.0.1:11434');
-                      }
+              </div>
+
+              <div className="field-grid">
+                <div>
+                  <label className="field-label">Processing Mode</label>
+                  <select
+                    className="select"
+                    value={ai.processingMode}
+                    onChange={(e) =>
+                      void update({ ai: { ...ai, processingMode: e.target.value as ProcessingMode } })
+                    }
+                  >
+                    <option value="natural">Natural (Preserve original speech &amp; wording)</option>
+                    <option value="clean">Clean (Fix grammar &amp; remove fillers)</option>
+                    <option value="professional">Professional (Polished business tone)</option>
+                    <option value="email">Email (Structured email format)</option>
+                    <option value="message">Message (Concise chat message)</option>
+                    <option value="developer">Developer (Preserve code, APIs &amp; identifiers)</option>
+                    <option value="custom">Custom (User-defined instructions)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">Text Transformation (LLM) Provider</label>
+                  <select
+                    className="select"
+                    value={ai.llmProvider}
+                    onChange={(e) => {
+                      const provider = e.target.value as LlmProviderType;
+                      const preset = LLM_PROVIDER_DEFAULTS[provider];
+                      void update({
+                        ai: {
+                          ...ai,
+                          llmProvider: provider,
+                          llmModel: preset.model,
+                          llmBaseUrl: preset.baseUrl,
+                        },
+                      });
                     }}
                   >
-                    Detect Local Models
-                  </button>
-                  {ollamaStatus && <span className="page-subtitle">{ollamaStatus}</span>}
+                    <option value="local_rules">Local Rule-Based Cleanup (Offline)</option>
+                    <option value="ollama">Ollama (100% Offline Local LLM)</option>
+                    <option value="openai">OpenAI Chat Completions</option>
+                    <option value="groq">Groq LLM</option>
+                    <option value="gemini">Google Gemini</option>
+                  </select>
                 </div>
+                {llmPreset.showModel && (
+                  <div>
+                    <label className="field-label">LLM Model</label>
+                    {ai.llmProvider === 'ollama' && ollamaModels.length > 0 ? (
+                      <select
+                        className="select"
+                        value={ai.llmModel}
+                        onChange={(e) => void update({ ai: { ...ai, llmModel: e.target.value } })}
+                      >
+                        {ollamaModels.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        className="input"
+                        value={ai.llmModel}
+                        placeholder={llmPreset.model || 'llama3.2'}
+                        onChange={(e) => void update({ ai: { ...ai, llmModel: e.target.value } })}
+                      />
+                    )}
+                  </div>
+                )}
+                {llmPreset.needsApiKey && (
+                  <div>
+                    <label className="field-label">LLM API Key (Windows Credential Manager)</label>
+                    <input
+                      className="input"
+                      type="password"
+                      value={ai.llmApiKey}
+                      placeholder={
+                        ai.llmProvider === 'groq'
+                          ? 'gsk_...'
+                          : ai.llmProvider === 'gemini'
+                            ? 'AIza...'
+                            : 'sk-...'
+                      }
+                      onChange={(e) => void update({ ai: { ...ai, llmApiKey: e.target.value } })}
+                    />
+                  </div>
+                )}
+                {llmPreset.showBaseUrl && (
+                  <div>
+                    <label className="field-label">LLM Base URL</label>
+                    <input
+                      className="input"
+                      value={ai.llmBaseUrl}
+                      placeholder={llmPreset.baseUrl}
+                      onChange={(e) => void update({ ai: { ...ai, llmBaseUrl: e.target.value } })}
+                    />
+                  </div>
+                )}
+                {ai.llmProvider === 'ollama' && (
+                  <div>
+                    <label className="field-label">Local Ollama Models</label>
+                    <div className="row" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={async () => {
+                          setOllamaStatus('Detecting...');
+                          const models = await window.saywise.listOllamaModels(ai.llmBaseUrl);
+                          setOllamaModels(models);
+                          if (models.length > 0) {
+                            setOllamaStatus(`Found ${models.length} model(s)`);
+                            if (!models.includes(ai.llmModel)) {
+                              void update({ ai: { ...ai, llmModel: models[0] } });
+                            }
+                          } else {
+                            setOllamaStatus('Ollama not detected at 127.0.0.1:11434');
+                          }
+                        }}
+                      >
+                        Detect Local Models
+                      </button>
+                      {ollamaStatus && <span className="page-subtitle">{ollamaStatus}</span>}
+                    </div>
+                  </div>
+                )}
               </div>
-            ) : (
-              <div>
-                <label className="field-label">LLM API Key (Windows Credential Manager)</label>
-                <input
-                  className="input"
-                  type="password"
-                  value={ai.llmApiKey}
-                  disabled={!ai.aiProcessingEnabled}
-                  placeholder="sk-... / gsk_... / AIza..."
-                  onChange={(e) => void update({ ai: { ...ai, llmApiKey: e.target.value } })}
-                />
-              </div>
-            )}
-          </div>
 
-          {ai.processingMode === 'custom' && (
-            <div>
-              <label className="field-label">Custom Processing Instructions</label>
-              <textarea
-                className="textarea"
-                rows={3}
-                placeholder="e.g., Format as bullet points and keep Tamil/English technical terms intact."
-                value={ai.customPrompt}
-                onChange={(e) => void update({ ai: { ...ai, customPrompt: e.target.value } })}
-              />
-            </div>
+              {ai.llmProvider === 'local_rules' && (
+                <div className="page-subtitle">
+                  Local Rule-Based Cleanup runs 100% offline with zero API keys: removes filler words, fixes capitalization and punctuation, and applies your custom dictionary &amp; snippets.
+                </div>
+              )}
+
+              {ai.processingMode === 'custom' && (
+                <div>
+                  <label className="field-label">Custom Processing Instructions</label>
+                  <textarea
+                    className="textarea"
+                    rows={3}
+                    placeholder="e.g., Format as bullet points and keep Hindi/Tamil/English technical terms intact."
+                    value={ai.customPrompt}
+                    onChange={(e) => void update({ ai: { ...ai, customPrompt: e.target.value } })}
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -836,27 +918,49 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               }
             />
           </div>
-          <div className="row">
-            <button className="btn btn-danger" onClick={() => void window.saywise.clearHistory()}>
-              Clear All Stored History ({state.history.length})
-            </button>
-          </div>
+          {state.history.length > 0 ? (
+            <div className="row">
+              <button className="btn btn-danger" onClick={() => void window.saywise.clearHistory()}>
+                Clear All Stored History ({state.history.length})
+              </button>
+            </div>
+          ) : (
+            <div className="page-subtitle">No stored history records.</div>
+          )}
         </div>
       )}
 
       {subTab === 'privacy' && (
         <div className="card stack">
-          <div className="row">
-            <ShieldCheck size={18} color="var(--success)" />
-            <strong>
-              Windows Credential Manager:{' '}
-              {state.credentialsStoredInVault ? 'Active (Keys stored in Windows Vault)' : 'Standby'}
-            </strong>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="row">
+              <ShieldCheck size={18} color="var(--success)" />
+              <strong>
+                Windows Credential Manager:{' '}
+                {ai.asrApiKey || ai.llmApiKey
+                  ? 'API Key(s) Stored in Windows Vault'
+                  : state.credentialsStoredInVault
+                    ? 'Ready (No API keys stored)'
+                    : 'Standby'}
+              </strong>
+            </div>
+            {(ai.asrApiKey || ai.llmApiKey) && (
+              <button
+                className="btn btn-danger"
+                onClick={() => void update({ ai: { ...ai, asrApiKey: '', llmApiKey: '' } })}
+              >
+                Clear Stored API Keys
+              </button>
+            )}
           </div>
           <p className="page-subtitle" style={{ margin: 0, lineHeight: 1.5 }}>
             • API keys are never written to plaintext SQLite or log files; they are stored in Windows Credential Manager.<br />
             • The microphone is only activated when you explicitly trigger a shortcut or click Start Recording.<br />
-            • Audio is only sent to the external ASR/LLM provider you configure (or stays 100% local in Local Demo / Local Rules mode).
+            • Active setup: ASR = <strong>{ai.asrProvider}</strong>, Text Processing ={' '}
+            <strong>{ai.aiProcessingEnabled ? ai.llmProvider : 'disabled'}</strong>
+            {!asrPreset.needsApiKey && (!ai.aiProcessingEnabled || !llmPreset.needsApiKey)
+              ? ' (100% offline — no audio or text leaves your PC).'
+              : '.'}
           </p>
         </div>
       )}
@@ -914,19 +1018,21 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
             />
           </div>
 
-          <div className="toggle-row">
-            <div>
-              <strong>Preserve Clipboard Contents</strong>
-              <div className="page-subtitle">Restore your previous clipboard after pasting dictated text</div>
+          {general.insertionMethod === 'clipboard_paste' && (
+            <div className="toggle-row">
+              <div>
+                <strong>Preserve Clipboard Contents</strong>
+                <div className="page-subtitle">Restore your previous clipboard after pasting dictated text</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={general.preserveClipboard}
+                onChange={(e) =>
+                  void update({ general: { ...general, preserveClipboard: e.target.checked } })
+                }
+              />
             </div>
-            <input
-              type="checkbox"
-              checked={general.preserveClipboard}
-              onChange={(e) =>
-                void update({ general: { ...general, preserveClipboard: e.target.checked } })
-              }
-            />
-          </div>
+          )}
 
           <div className="toggle-row">
             <div>
