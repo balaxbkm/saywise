@@ -47,4 +47,5 @@ jobs:
           files: |
             release/Saywise-Setup.exe
             release/Saywise-Setup.exe.blockmap
+            release/latest.yml
           generate_release_notes: true

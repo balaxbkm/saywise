@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: SaywiseSettings = {
     preserveClipboard: true,
     insertionMethod: 'clipboard_paste',
     saveHistory: true,
+    autoSwitchProcessingMode: true,
     recordingMode: 'push_to_talk',
     autoAddCorrections: true,
     theme: 'dark',

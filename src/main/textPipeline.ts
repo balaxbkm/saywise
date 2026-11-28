@@ -391,8 +391,11 @@ export async function transformText(input: TransformInput): Promise<string> {
     return filterOffensiveWords(raw);
   }
 
-  // Fast local pass if local_rules is selected or no API key is configured
-  if (input.ai.llmProvider === 'local_rules' || !input.ai.llmApiKey) {
+  // Fast local pass if local_rules is selected or cloud API key is missing
+  if (
+    input.ai.llmProvider === 'local_rules' ||
+    (input.ai.llmProvider !== 'ollama' && !input.ai.llmApiKey)
+  ) {
     if (input.mode === 'command' && input.activeApp.selectedText) {
       return filterOffensiveWords(`${input.activeApp.selectedText}\n\n[Instruction: ${raw}]`);
     }
@@ -438,21 +441,35 @@ export async function transformText(input: TransformInput): Promise<string> {
     );
   }
 
-  // OpenAI / Groq compatible Chat Completions
+  // OpenAI / Groq / Ollama compatible Chat Completions
+  const isOllama = input.ai.llmProvider === 'ollama';
   const baseUrl =
     input.ai.llmProvider === 'groq'
       ? 'https://api.groq.com/openai/v1'
-      : (input.ai.llmBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+      : isOllama
+        ? (input.ai.llmBaseUrl && input.ai.llmBaseUrl !== 'https://api.openai.com/v1'
+            ? input.ai.llmBaseUrl
+            : 'http://127.0.0.1:11434/v1'
+          ).replace(/\/+$/, '')
+        : (input.ai.llmBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
   const model =
     input.ai.llmModel ||
-    (input.ai.llmProvider === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
+    (input.ai.llmProvider === 'groq'
+      ? 'llama-3.3-70b-versatile'
+      : isOllama
+        ? 'llama3.2'
+        : 'gpt-4o-mini');
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (input.ai.llmApiKey && !isOllama) {
+    headers['Authorization'] = `Bearer ${input.ai.llmApiKey}`;
+  }
 
   const res = await fetchWithRetry(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${input.ai.llmApiKey}`,
-    },
+    headers,
     body: JSON.stringify({
       model,
       temperature: 0.2,
@@ -470,8 +487,30 @@ export async function transformText(input: TransformInput): Promise<string> {
     choices?: Array<{ message?: { content?: string } }>;
   };
   const out = data.choices?.[0]?.message?.content?.trim();
-  return (
+  return filterOffensiveWords(
     out ||
-    applyLocalCleanup(raw, input.styles, input.dictionary, input.snippets, input.ai.processingMode)
+      applyLocalCleanup(raw, input.styles, input.dictionary, input.snippets, input.ai.processingMode)
   );
+}
+
+/**
+ * Lists locally installed models from a running Ollama instance (/api/tags).
+ */
+export async function listOllamaModels(baseUrl?: string): Promise<string[]> {
+  const root =
+    baseUrl && baseUrl !== 'https://api.openai.com/v1'
+      ? baseUrl.replace(/\/v1\/?$/, '').replace(/\/+$/, '')
+      : 'http://127.0.0.1:11434';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(`${root}/api/tags`, { signal: controller.signal });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { models?: Array<{ name?: string }> };
+    return (json.models ?? []).map((m) => m.name ?? '').filter(Boolean);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }

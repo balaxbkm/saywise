@@ -10,7 +10,12 @@ import {
 } from '../shared/languages';
 import { DEFAULT_SETTINGS, SaywiseStore } from './store';
 import { filterOffensiveWords } from './profanityFilter';
-import { applyLocalCleanup, transcribeAudio, transformText } from './textPipeline';
+import {
+  applyLocalCleanup,
+  listOllamaModels,
+  transcribeAudio,
+  transformText,
+} from './textPipeline';
 import { acceleratorToWin32Vks } from './winHelper';
 
 describe('Multilingual Support (10 Languages in Requested Order)', () => {
@@ -202,6 +207,41 @@ describe('Global Shortcuts & API Error Handling', () => {
         })
       ).rejects.toThrow(/HTTP 500/);
       expect(fetchSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('lists local Ollama models and transforms text with Ollama without an API key', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith('/api/tags')) {
+          return new Response(
+            JSON.stringify({ models: [{ name: 'llama3.2' }, { name: 'qwen2.5:7b' }] }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: 'Clean Ollama output.' } }] }),
+          { status: 200 }
+        );
+      });
+    try {
+      const models = await listOllamaModels();
+      expect(models).toEqual(['llama3.2', 'qwen2.5:7b']);
+
+      const out = await transformText({
+        rawText: 'um clean ollama output',
+        mode: 'dictation',
+        activeApp: { processName: 'notepad', windowTitle: '', category: 'other' },
+        ai: { ...DEFAULT_SETTINGS.ai, llmProvider: 'ollama', llmApiKey: '', llmModel: 'llama3.2' },
+        styles: DEFAULT_SETTINGS.styles,
+        dictionary: [],
+        snippets: [],
+      });
+      expect(out).toBe('Clean Ollama output.');
     } finally {
       fetchSpy.mockRestore();
     }

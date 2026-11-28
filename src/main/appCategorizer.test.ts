@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categorizeActiveApp } from './appCategorizer';
+import { categorizeActiveApp, resolveEffectiveProcessingMode } from './appCategorizer';
 
 describe('categorizeActiveApp', () => {
   it('detects code editors and terminals', () => {
@@ -17,5 +17,14 @@ describe('categorizeActiveApp', () => {
   it('falls back to browser or other', () => {
     expect(categorizeActiveApp('chrome', 'Wikipedia')).toBe('browser');
     expect(categorizeActiveApp('notepad', 'Untitled - Notepad')).toBe('other');
+  });
+
+  it('auto-switches processing mode by active app category', () => {
+    expect(resolveEffectiveProcessingMode('clean', 'code', true)).toBe('developer');
+    expect(resolveEffectiveProcessingMode('clean', 'email', true)).toBe('email');
+    expect(resolveEffectiveProcessingMode('clean', 'chat', true)).toBe('message');
+    expect(resolveEffectiveProcessingMode('clean', 'other', true)).toBe('clean');
+    expect(resolveEffectiveProcessingMode('custom', 'code', true)).toBe('custom');
+    expect(resolveEffectiveProcessingMode('clean', 'code', false)).toBe('clean');
   });
 });

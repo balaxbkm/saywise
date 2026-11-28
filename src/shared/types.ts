@@ -34,7 +34,7 @@ export type AsrProviderType =
   | 'custom_whisper'
   | 'local_demo';
 
-export type LlmProviderType = 'openai' | 'groq' | 'gemini' | 'local_rules';
+export type LlmProviderType = 'openai' | 'groq' | 'gemini' | 'ollama' | 'local_rules';
 
 export interface ActiveAppContext {
   processName: string;
@@ -138,6 +138,7 @@ export interface GeneralSettings {
   preserveClipboard: boolean;
   insertionMethod: InsertionMethod;
   saveHistory: boolean;
+  autoSwitchProcessingMode: boolean;
   recordingMode: 'push_to_talk' | 'toggle';
   autoAddCorrections: boolean;
   theme: 'light' | 'dark' | 'system';

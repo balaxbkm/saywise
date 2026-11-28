@@ -1,4 +1,4 @@
-import { AppCategory } from '../shared/types';
+import { AppCategory, ProcessingMode } from '../shared/types';
 
 const CODE_PROCESSES = new Set([
   'code',
@@ -79,4 +79,22 @@ export function categorizeActiveApp(processName: string, windowTitle: string): A
   }
 
   return 'other';
+}
+
+/**
+ * Automatically selects the best processing mode for the active application category
+ * unless the user is using Custom mode or disabled auto-switching.
+ */
+export function resolveEffectiveProcessingMode(
+  configuredMode: ProcessingMode,
+  category: AppCategory,
+  autoSwitch: boolean
+): ProcessingMode {
+  if (!autoSwitch || configuredMode === 'custom') {
+    return configuredMode;
+  }
+  if (category === 'code') return 'developer';
+  if (category === 'email') return 'email';
+  if (category === 'chat') return 'message';
+  return configuredMode;
 }

@@ -44,10 +44,88 @@ const TAB_LABELS: { id: SettingsTab; label: string }[] = [
   { id: 'appearance', label: 'Appearance' },
 ];
 
+function keyEventToAccelerator(e: React.KeyboardEvent): string | null {
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push('Control');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+
+  const raw = e.key;
+  if (['Control', 'Alt', 'Shift', 'Meta'].includes(raw)) return null;
+
+  let key = '';
+  if (raw === ' ') key = 'Space';
+  else if (raw.length === 1) key = raw.toUpperCase();
+  else if (/^F\d{1,2}$/i.test(raw)) key = raw.toUpperCase();
+  else if (['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'Up', 'Down', 'Left', 'Right'].includes(raw)) {
+    key = raw;
+  } else if (raw.startsWith('Arrow')) {
+    key = raw.replace('Arrow', '');
+  } else {
+    return null;
+  }
+
+  return mods.length > 0 ? [...mods, key].join('+') : key;
+}
+
+function ShortcutRecorder({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+}): React.ReactElement {
+  const [recording, setRecording] = useState(false);
+
+  return (
+    <div>
+      <label className="field-label">{label}</label>
+      <div className="row" style={{ gap: 6 }}>
+        <input
+          className="input"
+          readOnly={recording}
+          value={recording ? 'Press shortcut keys...' : value}
+          placeholder="Click Record or type..."
+          onKeyDown={(e) => {
+            if (!recording) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === 'Escape') {
+              setRecording(false);
+              return;
+            }
+            const accel = keyEventToAccelerator(e);
+            if (accel) {
+              onChange(accel);
+              setRecording(false);
+            }
+          }}
+          onChange={(e) => {
+            if (!recording) onChange(e.target.value);
+          }}
+        />
+        <button
+          type="button"
+          className={`btn ${recording ? 'btn-primary' : ''}`}
+          onClick={() => setRecording((r) => !r)}
+        >
+          {recording ? 'Listening...' : 'Record'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
   const [subTab, setSubTab] = useState<SettingsTab>('general');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [savedNotice, setSavedNotice] = useState('');
+  const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+  const [ollamaStatus, setOllamaStatus] = useState('');
+  const [updateStatus, setUpdateStatus] = useState('');
 
   useEffect(() => {
     void navigator.mediaDevices
@@ -151,6 +229,30 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               }
             />
           </div>
+          <div className="toggle-row">
+            <div>
+              <strong>Updates</strong>
+              <div className="page-subtitle">
+                {updateStatus || 'Check GitHub Releases for newer versions of Saywise'}
+              </div>
+            </div>
+            <button
+              className="btn"
+              onClick={async () => {
+                setUpdateStatus('Checking...');
+                const res = await window.saywise.checkForUpdates();
+                setUpdateStatus(
+                  res.status === 'up-to-date'
+                    ? `Up to date (v${res.version})`
+                    : res.status === 'update-available'
+                      ? `Update available: v${res.version}`
+                      : res.message || res.status
+                );
+              }}
+            >
+              Check for Updates
+            </button>
+          </div>
         </div>
       )}
 
@@ -199,50 +301,29 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
       {subTab === 'shortcuts' && (
         <div className="card stack">
           <p className="page-subtitle" style={{ marginTop: 0 }}>
-            Use Electron accelerator syntax (e.g., <code>Control+Space</code>,{' '}
-            <code>Control+Shift+Space</code>, <code>Alt+Shift+Space</code>).
+            Click <strong>Record</strong> and press any key combination (e.g., <code>Control+Space</code>), or type an accelerator directly. Press <code>Esc</code> to cancel.
           </p>
           <div className="field-grid">
-            <div>
-              <label className="field-label">Push-to-Talk (Hold)</label>
-              <input
-                className="input"
-                value={shortcuts.pushToTalk}
-                onChange={(e) =>
-                  void update({ shortcuts: { ...shortcuts, pushToTalk: e.target.value } })
-                }
-              />
-            </div>
-            <div>
-              <label className="field-label">Hands-Free Toggle</label>
-              <input
-                className="input"
-                value={shortcuts.handsFreeToggle}
-                onChange={(e) =>
-                  void update({ shortcuts: { ...shortcuts, handsFreeToggle: e.target.value } })
-                }
-              />
-            </div>
-            <div>
-              <label className="field-label">Command Mode (Transform Selection)</label>
-              <input
-                className="input"
-                value={shortcuts.commandMode}
-                onChange={(e) =>
-                  void update({ shortcuts: { ...shortcuts, commandMode: e.target.value } })
-                }
-              />
-            </div>
-            <div>
-              <label className="field-label">Open Scratchpad</label>
-              <input
-                className="input"
-                value={shortcuts.scratchpad}
-                onChange={(e) =>
-                  void update({ shortcuts: { ...shortcuts, scratchpad: e.target.value } })
-                }
-              />
-            </div>
+            <ShortcutRecorder
+              label="Push-to-Talk (Hold)"
+              value={shortcuts.pushToTalk}
+              onChange={(v) => void update({ shortcuts: { ...shortcuts, pushToTalk: v } })}
+            />
+            <ShortcutRecorder
+              label="Hands-Free Toggle"
+              value={shortcuts.handsFreeToggle}
+              onChange={(v) => void update({ shortcuts: { ...shortcuts, handsFreeToggle: v } })}
+            />
+            <ShortcutRecorder
+              label="Command Mode (Transform Selection)"
+              value={shortcuts.commandMode}
+              onChange={(v) => void update({ shortcuts: { ...shortcuts, commandMode: v } })}
+            />
+            <ShortcutRecorder
+              label="Open Scratchpad"
+              value={shortcuts.scratchpad}
+              onChange={(v) => void update({ shortcuts: { ...shortcuts, scratchpad: v } })}
+            />
           </div>
         </div>
       )}
@@ -385,6 +466,24 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
             />
           </div>
 
+          <div className="toggle-row">
+            <div>
+              <strong>Auto-switch mode by active app</strong>
+              <div className="page-subtitle">
+                Automatically use Developer in editors/terminals, Email in mail apps, and Message in chat apps
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={general.autoSwitchProcessingMode}
+              onChange={(e) =>
+                void update({
+                  general: { ...general, autoSwitchProcessingMode: e.target.checked },
+                })
+              }
+            />
+          </div>
+
           <div className="field-grid">
             <div>
               <label className="field-label">Processing Mode</label>
@@ -411,11 +510,22 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
                 className="select"
                 value={ai.llmProvider}
                 disabled={!ai.aiProcessingEnabled}
-                onChange={(e) =>
-                  void update({ ai: { ...ai, llmProvider: e.target.value as LlmProviderType } })
-                }
+                onChange={(e) => {
+                  const provider = e.target.value as LlmProviderType;
+                  void update({
+                    ai: {
+                      ...ai,
+                      llmProvider: provider,
+                      llmModel:
+                        provider === 'ollama' && (!ai.llmModel || ai.llmModel === 'gpt-4o-mini')
+                          ? 'llama3.2'
+                          : ai.llmModel,
+                    },
+                  });
+                }}
               >
                 <option value="local_rules">Local Rule-Based Cleanup (Offline)</option>
+                <option value="ollama">Ollama (100% Offline Local LLM)</option>
                 <option value="openai">OpenAI Chat Completions</option>
                 <option value="groq">Groq LLM</option>
                 <option value="gemini">Google Gemini</option>
@@ -423,25 +533,72 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
             </div>
             <div>
               <label className="field-label">LLM Model</label>
-              <input
-                className="input"
-                value={ai.llmModel}
-                disabled={!ai.aiProcessingEnabled}
-                placeholder="gpt-4o-mini / llama-3.3-70b-versatile / gemini-2.5-flash"
-                onChange={(e) => void update({ ai: { ...ai, llmModel: e.target.value } })}
-              />
+              {ai.llmProvider === 'ollama' && ollamaModels.length > 0 ? (
+                <select
+                  className="select"
+                  value={ai.llmModel}
+                  disabled={!ai.aiProcessingEnabled}
+                  onChange={(e) => void update({ ai: { ...ai, llmModel: e.target.value } })}
+                >
+                  {ollamaModels.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className="input"
+                  value={ai.llmModel}
+                  disabled={!ai.aiProcessingEnabled}
+                  placeholder={
+                    ai.llmProvider === 'ollama'
+                      ? 'llama3.2 / qwen2.5:7b'
+                      : 'gpt-4o-mini / llama-3.3-70b-versatile / gemini-2.5-flash'
+                  }
+                  onChange={(e) => void update({ ai: { ...ai, llmModel: e.target.value } })}
+                />
+              )}
             </div>
-            <div>
-              <label className="field-label">LLM API Key (Windows Credential Manager)</label>
-              <input
-                className="input"
-                type="password"
-                value={ai.llmApiKey}
-                disabled={!ai.aiProcessingEnabled}
-                placeholder="sk-... / gsk_... / AIza..."
-                onChange={(e) => void update({ ai: { ...ai, llmApiKey: e.target.value } })}
-              />
-            </div>
+            {ai.llmProvider === 'ollama' ? (
+              <div>
+                <label className="field-label">Local Ollama Models</label>
+                <div className="row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      setOllamaStatus('Detecting...');
+                      const models = await window.saywise.listOllamaModels(ai.llmBaseUrl);
+                      setOllamaModels(models);
+                      if (models.length > 0) {
+                        setOllamaStatus(`Found ${models.length} model(s)`);
+                        if (!models.includes(ai.llmModel)) {
+                          void update({ ai: { ...ai, llmModel: models[0] } });
+                        }
+                      } else {
+                        setOllamaStatus('Ollama not detected at 127.0.0.1:11434');
+                      }
+                    }}
+                  >
+                    Detect Local Models
+                  </button>
+                  {ollamaStatus && <span className="page-subtitle">{ollamaStatus}</span>}
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="field-label">LLM API Key (Windows Credential Manager)</label>
+                <input
+                  className="input"
+                  type="password"
+                  value={ai.llmApiKey}
+                  disabled={!ai.aiProcessingEnabled}
+                  placeholder="sk-... / gsk_... / AIza..."
+                  onChange={(e) => void update({ ai: { ...ai, llmApiKey: e.target.value } })}
+                />
+              </div>
+            )}
           </div>
 
           {ai.processingMode === 'custom' && (

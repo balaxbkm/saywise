@@ -1,7 +1,7 @@
 {
   "name": "saywise",
   "productName": "Saywise",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "MIT",
   "description": "Saywise — Speak naturally. Write intelligently. AI-powered voice-to-text Windows desktop application.",
   "author": "ansverse",
@@ -61,6 +61,13 @@
       ],
       "icon": "build/icon.ico"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "balaxbkm",
+        "repo": "saywise"
+      }
+    ],
     "nsis": {
       "artifactName": "Saywise-Setup.exe",
       "oneClick": false,
@@ -74,6 +81,7 @@
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.469.0",
     "sql.js": "^1.17.0",
     "zustand": "^5.0.3"

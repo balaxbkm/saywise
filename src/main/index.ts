@@ -22,10 +22,11 @@ import {
   SaywiseSettings,
   SaywiseState,
 } from '../shared/types';
-import { categorizeActiveApp } from './appCategorizer';
+import { categorizeActiveApp, resolveEffectiveProcessingMode } from './appCategorizer';
 import { WindowsCredentialManager } from './credentials';
 import { SaywiseStore } from './store';
-import { transcribeAudio, transformText } from './textPipeline';
+import { listOllamaModels, transcribeAudio, transformText } from './textPipeline';
+import { checkForUpdatesInteractive, initAutoUpdater } from './updater';
 import { WindowsNativeHelper } from './winHelper';
 
 const distHubPath = path.join(__dirname, '../../dist/hub.html');
@@ -249,6 +250,13 @@ function createAppMenu(): void {
     {
       label: 'Help',
       submenu: [
+        {
+          label: 'Check for Updates...',
+          click: () => {
+            void checkForUpdatesInteractive(() => hubWindow);
+          },
+        },
+        { type: 'separator' },
         {
           label: 'About Saywise',
           click: () => {
@@ -493,11 +501,17 @@ function setupIpc(): void {
         runtimeState.status = 'transforming';
         broadcastState();
 
+        const effectiveProcessingMode = resolveEffectiveProcessingMode(
+          snap.settings.ai.processingMode,
+          runtimeState.activeApp.category,
+          snap.settings.general.autoSwitchProcessingMode
+        );
+
         const formattedText = await transformText({
           rawText: asrResult.text,
           mode: payload.mode,
           activeApp: runtimeState.activeApp,
-          ai: snap.settings.ai,
+          ai: { ...snap.settings.ai, processingMode: effectiveProcessingMode },
           styles: snap.settings.styles,
           dictionary: snap.dictionary,
           snippets: snap.snippets,
@@ -529,7 +543,7 @@ function setupIpc(): void {
             rawText: asrResult.text,
             formattedText,
             mode: payload.mode,
-            processingMode: snap.settings.ai.processingMode,
+            processingMode: effectiveProcessingMode,
             language: asrResult.detectedLanguage,
             appName: runtimeState.activeApp.processName,
             appCategory: runtimeState.activeApp.category,
@@ -702,6 +716,14 @@ function setupIpc(): void {
   ipcMain.handle(IPC_CHANNELS.CLIPBOARD_COPY, (_, text: string) => {
     clipboard.writeText(text);
   });
+
+  ipcMain.handle(IPC_CHANNELS.OLLAMA_LIST_MODELS, (_, baseUrl?: string) =>
+    listOllamaModels(baseUrl)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.UPDATER_CHECK, () =>
+    checkForUpdatesInteractive(() => hubWindow)
+  );
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -744,6 +766,7 @@ if (!gotLock) {
     });
 
     registerShortcuts();
+    initAutoUpdater(() => hubWindow);
   });
 
   app.on('will-quit', () => {

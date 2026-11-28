@@ -29,6 +29,8 @@ const CHANNELS = {
   HISTORY_DELETE: 'saywise:history:delete',
   HISTORY_CLEAR: 'saywise:history:clear',
   HISTORY_REPROCESS: 'saywise:history:reprocess',
+  OLLAMA_LIST_MODELS: 'saywise:ollama:list-models',
+  UPDATER_CHECK: 'saywise:updater:check',
   NOTE_SAVE: 'saywise:note:save',
   NOTE_DELETE: 'saywise:note:delete',
   NOTE_POLISH: 'saywise:note:polish',
@@ -59,6 +61,8 @@ export interface SaywiseApi {
   deleteHistory: (id: string) => Promise<void>;
   clearHistory: () => Promise<void>;
   reprocessHistory: (id: string, processingMode: ProcessingMode) => Promise<string>;
+  listOllamaModels: (baseUrl?: string) => Promise<string[]>;
+  checkForUpdates: () => Promise<{ status: string; version?: string; message?: string }>;
   saveNote: (note: Partial<ScratchpadNote> & { title: string; content: string }) => Promise<ScratchpadNote>;
   deleteNote: (id: string) => Promise<void>;
   polishNote: (content: string) => Promise<string>;
@@ -96,6 +100,8 @@ const api: SaywiseApi = {
   clearHistory: () => ipcRenderer.invoke(CHANNELS.HISTORY_CLEAR),
   reprocessHistory: (id, processingMode) =>
     ipcRenderer.invoke(CHANNELS.HISTORY_REPROCESS, { id, processingMode }),
+  listOllamaModels: (baseUrl) => ipcRenderer.invoke(CHANNELS.OLLAMA_LIST_MODELS, baseUrl),
+  checkForUpdates: () => ipcRenderer.invoke(CHANNELS.UPDATER_CHECK),
   saveNote: (note) => ipcRenderer.invoke(CHANNELS.NOTE_SAVE, note),
   deleteNote: (id) => ipcRenderer.invoke(CHANNELS.NOTE_DELETE, id),
   polishNote: (content) => ipcRenderer.invoke(CHANNELS.NOTE_POLISH, content),
