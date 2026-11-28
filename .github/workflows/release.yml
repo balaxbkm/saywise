@@ -39,7 +39,7 @@ jobs:
           Remove-Item "whisper-bin-x64.zip", "whisper-tmp" -Recurse -Force
 
       - name: Build Saywise-Setup.exe
-        run: npm run dist:win
+        run: npm run dist:win -- --publish never
 
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
