@@ -60,6 +60,7 @@ export const DEFAULT_SETTINGS: SaywiseSettings = {
     language: 'auto',
     preferredLanguage: 'en',
     mixedLanguageMode: true,
+    translateToEnglish: false,
     processingMode: 'clean',
     aiProcessingEnabled: true,
     customPrompt: '',

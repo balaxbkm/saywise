@@ -58,16 +58,6 @@ export async function transcribeWithLocalWhisper(
     fs.writeFileSync(wavPath, wavBuffer);
 
     const vocab = dictionary.map((d) => d.word).slice(0, 25).join(', ');
-    const promptParts: string[] = [];
-    if (ai.mixedLanguageMode) {
-      promptParts.push(
-        'English, Hindi, Tamil, Arabic, Bengali, Chinese, Telugu, French, Russian, Spanish.'
-      );
-    }
-    if (vocab) {
-      promptParts.push(vocab);
-    }
-
     const args = [
       '-m',
       modelPath,
@@ -88,8 +78,12 @@ export async function transcribeWithLocalWhisper(
       tmpBase,
     ];
 
-    if (promptParts.length > 0) {
-      args.push('--prompt', promptParts.join(' '));
+    if (ai.translateToEnglish) {
+      args.push('-tr');
+    }
+
+    if (vocab) {
+      args.push('--prompt', vocab);
     }
 
     await execFileAsync(cliPath, args, {

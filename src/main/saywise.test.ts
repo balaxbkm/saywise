@@ -88,6 +88,12 @@ describe('Multilingual Support (10 Languages in Requested Order)', () => {
     expect(normalizeLanguageCode('Spanish')).toBe('es');
     expect(normalizeLanguageCode('unknown-lang')).toBeNull();
   });
+
+  it('uses preferred fallback language when script is ambiguous', () => {
+    expect(detectLanguageFromText('ok 123', 'ta')).toBe('ta');
+    expect(detectLanguageFromText('c est bon', 'fr')).toBe('fr');
+    expect(detectLanguageFromText('   ', 'hi')).toBe('hi');
+  });
 });
 
 describe('AI Processing Modes & Technical Vocabulary', () => {

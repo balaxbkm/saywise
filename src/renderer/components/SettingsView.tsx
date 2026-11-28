@@ -384,6 +384,22 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
             />
           </div>
 
+          <div className="toggle-row">
+            <div>
+              <strong>Translate Speech to English</strong>
+              <div className="page-subtitle">
+                Automatically translate spoken speech from any supported language into English
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={ai.translateToEnglish}
+              onChange={(e) =>
+                void update({ ai: { ...ai, translateToEnglish: e.target.checked } })
+              }
+            />
+          </div>
+
           <div
             style={{
               padding: 10,

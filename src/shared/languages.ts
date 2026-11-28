@@ -117,7 +117,7 @@ export function detectLanguageFromText(
     return 'fr';
   }
 
-  return preferred === 'en' || /[a-zA-Z]/.test(text) ? 'en' : preferred;
+  return preferred;
 }
 
 export interface ProviderLanguageSupport {

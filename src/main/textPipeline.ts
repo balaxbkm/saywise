@@ -94,10 +94,12 @@ function buildMultilingualAsrHint(ai: AiBackendSettings, dictionary: DictionaryE
   } else {
     parts.push(`Spoken language: ${getLanguageName(ai.language)}.`);
   }
-  if (ai.mixedLanguageMode) {
+  if (ai.mixedLanguageMode && !ai.translateToEnglish) {
     parts.push(
       `Preserve mixed-language / code-switched speech verbatim (e.g., ${INDIAN_ENGLISH_COMBINATIONS.join(', ')}). Never translate speech into English.`
     );
+  } else if (ai.translateToEnglish) {
+    parts.push('Transcribe and translate the spoken audio accurately into natural English.');
   } else {
     parts.push('Transcribe verbatim in the original spoken language. Do not translate.');
   }
@@ -202,9 +204,10 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
     'model',
     ai.asrModel || (ai.asrProvider === 'groq' ? 'whisper-large-v3-turbo' : 'whisper-1')
   );
-  if (ai.language && ai.language !== 'auto') {
+  const endpoint = ai.translateToEnglish ? 'translations' : 'transcriptions';
+  if (ai.language && ai.language !== 'auto' && !ai.translateToEnglish) {
     form.append('language', ai.language);
-  } else {
+  } else if (!ai.translateToEnglish) {
     form.append('response_format', 'verbose_json');
   }
   const promptHint = buildMultilingualAsrHint(ai, dictionary);
@@ -217,7 +220,7 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
     headers['Authorization'] = `Bearer ${ai.asrApiKey}`;
   }
 
-  const res = await fetchWithRetry(`${baseUrl}/audio/transcriptions`, {
+  const res = await fetchWithRetry(`${baseUrl}/audio/${endpoint}`, {
     method: 'POST',
     headers,
     body: form,
@@ -369,7 +372,9 @@ function buildSystemPrompt(input: TransformInput): string {
     input.detectedLanguage
       ? `Detected spoken language: ${getLanguageName(input.detectedLanguage)}.`
       : '',
-    'CRITICAL: Preserve the original spoken language(s) (including mixed-language code-switching). Do NOT translate into English unless explicitly requested.',
+    input.ai.translateToEnglish
+      ? 'Translate the text accurately into natural English while preserving technical terms and names.'
+      : 'CRITICAL: Preserve the original spoken language(s) (including mixed-language code-switching). Do NOT translate into English unless explicitly requested.',
     'Never output profanity, slurs, or offensive/unparliamentary language in any language.',
     'Preserve all names, numbers, and technical terms.',
     dictTerms ? `Preferred vocabulary/spellings: ${dictTerms}.` : '',

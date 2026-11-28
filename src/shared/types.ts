@@ -124,6 +124,7 @@ export interface AiBackendSettings {
   language: LanguageSelection;
   preferredLanguage: SupportedLanguageCode;
   mixedLanguageMode: boolean;
+  translateToEnglish: boolean;
   processingMode: ProcessingMode;
   aiProcessingEnabled: boolean;
   customPrompt: string;
