@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
-import { isSupportedLanguageCode } from '../shared/languages';
 import {
   DictionaryEntry,
   SaywiseSettings,
@@ -52,7 +51,7 @@ export const DEFAULT_SETTINGS: SaywiseSettings = {
   },
   ai: {
     asrProvider: 'local_whisper',
-    localWhisperModel: 'small',
+    localWhisperModel: 'tiny',
     asrApiKey: '',
     asrBaseUrl: '',
     asrModel: '',
@@ -60,9 +59,9 @@ export const DEFAULT_SETTINGS: SaywiseSettings = {
     llmApiKey: '',
     llmBaseUrl: '',
     llmModel: '',
-    language: 'auto',
+    language: 'en',
     preferredLanguage: 'en',
-    mixedLanguageMode: true,
+    mixedLanguageMode: false,
     translateToEnglish: false,
     processingMode: 'clean',
     aiProcessingEnabled: true,
@@ -153,13 +152,14 @@ function sanitizeSettingsForDisk(settings: SaywiseSettings): SaywiseSettings {
 
 function mergeSettings(parsed?: Partial<SaywiseSettings>): SaywiseSettings {
   const defaults = createDefaultData().settings;
-  const mergedAi = { ...defaults.ai, ...parsed?.ai };
-  if (mergedAi.language !== 'auto' && !isSupportedLanguageCode(mergedAi.language)) {
-    mergedAi.language = 'auto';
-  }
-  if (!isSupportedLanguageCode(mergedAi.preferredLanguage)) {
-    mergedAi.preferredLanguage = 'en';
-  }
+  const mergedAi = {
+    ...defaults.ai,
+    ...parsed?.ai,
+    language: 'en' as const,
+    preferredLanguage: 'en' as const,
+    mixedLanguageMode: false,
+    translateToEnglish: false,
+  };
   return {
     general: { ...defaults.general, ...parsed?.general },
     shortcuts: { ...defaults.shortcuts, ...parsed?.shortcuts },

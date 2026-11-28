@@ -50,6 +50,8 @@ let credentialsStoredInVault = false;
 let isQuitting = false;
 let resetTimer: NodeJS.Timeout | null = null;
 let permissionPromptPromise: Promise<boolean> | null = null;
+let activeTranscriptionAbort: AbortController | null = null;
+let transcriptionCancelledByUser = false;
 
 async function ensureMicrophonePermission(): Promise<{ granted: boolean; prompted: boolean }> {
   const current = store.getSnapshot().settings.audio.microphonePermission;
@@ -477,6 +479,10 @@ async function stopDictation(): Promise<void> {
 }
 
 async function cancelDictation(): Promise<void> {
+  if (activeTranscriptionAbort) {
+    transcriptionCancelledByUser = true;
+    activeTranscriptionAbort.abort();
+  }
   runtimeState.status = 'idle';
   runtimeState.recordingStartedAt = null;
   runtimeState.audioLevel = 0;
@@ -550,6 +556,9 @@ function setupIpc(): void {
     IPC_CHANNELS.DICTATION_PROCESS_AUDIO,
     async (_, payload: ProcessAudioPayload): Promise<{ text: string }> => {
       const snap = store.getSnapshot();
+      const controller = new AbortController();
+      activeTranscriptionAbort = controller;
+      transcriptionCancelledByUser = false;
       try {
         runtimeState.status = 'transcribing';
         broadcastState();
@@ -563,7 +572,12 @@ function setupIpc(): void {
           ai: snap.settings.ai,
           dictionary: snap.dictionary,
           userDataDir: app.getPath('userData'),
+          signal: controller.signal,
         });
+
+        if (controller.signal.aborted || transcriptionCancelledByUser) {
+          return { text: '' };
+        }
 
         if (!asrResult.text) {
           throw new Error('No speech detected in audio.');
@@ -641,6 +655,12 @@ function setupIpc(): void {
 
         return { text: formattedText };
       } catch (err) {
+        if (transcriptionCancelledByUser || controller.signal.aborted && err instanceof Error && err.message === 'Transcription cancelled.') {
+          runtimeState.status = 'idle';
+          runtimeState.recordingStartedAt = null;
+          broadcastState();
+          return { text: '' };
+        }
         const message = err instanceof Error ? err.message : String(err);
         runtimeState.lastError = message;
         runtimeState.status = 'error';
@@ -655,6 +675,11 @@ function setupIpc(): void {
         }, 3800);
 
         return { text: '' };
+      } finally {
+        if (activeTranscriptionAbort === controller) {
+          activeTranscriptionAbort = null;
+          transcriptionCancelledByUser = false;
+        }
       }
     }
   );

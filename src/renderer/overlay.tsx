@@ -237,6 +237,15 @@ function OverlayApp(): React.ReactElement | null {
                 ? 'Polishing...'
                 : 'Inserting...'}
           </span>
+          {state.status === 'transcribing' && (
+            <button
+              className="wf-btn no-drag"
+              title="Cancel transcribing"
+              onClick={() => void window.saywise.cancelDictation()}
+            >
+              <X size={9} />
+            </button>
+          )}
         </div>
       )}
 

@@ -1,10 +1,4 @@
-import {
-  detectLanguageFromText,
-  getLanguageName,
-  INDIAN_ENGLISH_COMBINATIONS,
-  normalizeLanguageCode,
-  SupportedLanguageCode,
-} from '../shared/languages';
+import { SupportedLanguageCode } from '../shared/languages';
 import {
   ActiveAppContext,
   AiBackendSettings,
@@ -19,6 +13,8 @@ import {
 import { transcribeWithLocalWhisper } from './localWhisper';
 import { filterOffensiveWords } from './profanityFilter';
 
+export const MAX_TRANSCRIPTION_TIMEOUT_MS = 8000;
+
 export interface TranscriptionInput {
   audioBuffer: Buffer;
   wavBuffer?: Buffer;
@@ -26,6 +22,8 @@ export interface TranscriptionInput {
   ai: AiBackendSettings;
   dictionary: DictionaryEntry[];
   userDataDir?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface TranscriptionOutput {
@@ -56,21 +54,37 @@ async function fetchWithRetry(
   url: string,
   init: RequestInit,
   timeoutMs = 30000,
-  maxRetries = 2
+  maxRetries = 2,
+  externalSignal?: AbortSignal
 ): Promise<Response> {
   let lastError: Error | null = null;
+  const deadline = Date.now() + timeoutMs;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (externalSignal?.aborted) {
+      throw new Error('Transcription cancelled.');
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), remaining);
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
       if (res.ok || (res.status < 500 && res.status !== 429)) {
         return res;
       }
       lastError = new Error(`HTTP ${res.status}`);
     } catch (err) {
       clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+      if (externalSignal?.aborted) {
+        throw new Error('Transcription cancelled.');
+      }
       const msg = err instanceof Error ? err.message : String(err);
       const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
       const detail = cause?.code ? `${msg} (${cause.code})` : msg;
@@ -79,34 +93,16 @@ async function fetchWithRetry(
         : new Error(`Network error: ${detail}`);
     }
     if (attempt < maxRetries) {
-      await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
+      const backoff = Math.min(400 * Math.pow(2, attempt), Math.max(0, deadline - Date.now()));
+      if (backoff <= 0) break;
+      await new Promise((r) => setTimeout(r, backoff));
     }
   }
   throw lastError ?? new Error('Request failed');
 }
 
-function buildMultilingualAsrHint(ai: AiBackendSettings, dictionary: DictionaryEntry[]): string {
-  const parts: string[] = [];
-  if (ai.language === 'auto') {
-    parts.push(
-      `Preferred language: ${getLanguageName(ai.preferredLanguage)}. Detect the spoken language(s) automatically, including casual, colloquial, and regional spoken dialects.`
-    );
-  } else {
-    parts.push(
-      `Spoken language: ${getLanguageName(ai.language)}, including casual, colloquial, and regional spoken dialects.`
-    );
-  }
-  if (ai.mixedLanguageMode && !ai.translateToEnglish) {
-    parts.push(
-      `Preserve mixed-language / code-switched speech and colloquial phrasing verbatim (e.g., ${INDIAN_ENGLISH_COMBINATIONS.join(', ')}). Never translate speech into English.`
-    );
-  } else if (ai.translateToEnglish) {
-    parts.push(
-      'Understand casual, colloquial, and regional spoken phrasing and translate the meaning accurately into natural English.'
-    );
-  } else {
-    parts.push('Transcribe verbatim in the original spoken language and colloquial style. Do not translate.');
-  }
+function buildEnglishAsrHint(dictionary: DictionaryEntry[]): string {
+  const parts = ['Spoken language: English (en). Transcribe accurately in natural English.'];
   const vocab = dictionary.map((d) => d.word).slice(0, 30).join(', ');
   if (vocab) {
     parts.push(`Vocabulary hints: ${vocab}.`);
@@ -121,129 +117,160 @@ function buildMultilingualAsrHint(ai: AiBackendSettings, dictionary: DictionaryE
  */
 export async function transcribeAudio(input: TranscriptionInput): Promise<TranscriptionOutput> {
   const { audioBuffer, wavBuffer, mimeType, ai, dictionary } = input;
+  const maxTimeoutMs = input.timeoutMs ?? MAX_TRANSCRIPTION_TIMEOUT_MS;
+  const controller = new AbortController();
+  let timedOut = false;
 
-  if (ai.asrProvider === 'local_whisper') {
-    const pcmWav = wavBuffer && wavBuffer.length > 44 ? wavBuffer : audioBuffer;
-    const out = await transcribeWithLocalWhisper(pcmWav, ai, dictionary, input.userDataDir);
-    return { ...out, text: filterOffensiveWords(out.text) };
+  const onExternalAbort = () => controller.abort();
+  if (input.signal?.aborted) {
+    throw new Error('Transcription cancelled.');
   }
+  input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-  if (ai.asrProvider === 'local_demo') {
-    const hint = dictionary.length > 0 ? dictionary[0].word : 'Saywise';
-    const lang: SupportedLanguageCode = ai.language === 'auto' ? ai.preferredLanguage : ai.language;
-    return {
-      text: `Um, this is a local demo transcription in ${hint}, uh, please add an OpenAI, Groq, or Gemini API key in Settings for live speech recognition.`,
-      detectedLanguage: lang,
-    };
-  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, maxTimeoutMs);
 
-  if (ai.asrProvider === 'gemini') {
-    if (!ai.asrApiKey) {
-      throw new Error('Gemini API key is required for Gemini speech transcription.');
+  try {
+    if (ai.asrProvider === 'local_whisper') {
+      const pcmWav = wavBuffer && wavBuffer.length > 44 ? wavBuffer : audioBuffer;
+      const out = await transcribeWithLocalWhisper(pcmWav, ai, dictionary, input.userDataDir, {
+        signal: controller.signal,
+        timeoutMs: maxTimeoutMs,
+      });
+      return { ...out, text: filterOffensiveWords(out.text) };
     }
-    const model = ai.asrModel || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(ai.asrApiKey)}`;
-    const cleanMime = mimeType.split(';')[0] || 'audio/webm';
-    const instruction = `${buildMultilingualAsrHint(ai, dictionary)} Output ONLY the transcribed text.`;
 
-    const res = await fetchWithRetry(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: instruction },
+    if (ai.asrProvider === 'local_demo') {
+      const hint = dictionary.length > 0 ? dictionary[0].word : 'Saywise';
+      return {
+        text: `Um, this is a local demo transcription in ${hint}, uh, please select Built-in Offline Whisper or add an API key in Settings for live speech recognition.`,
+        detectedLanguage: 'en',
+      };
+    }
+
+    if (ai.asrProvider === 'gemini') {
+      if (!ai.asrApiKey) {
+        throw new Error('Gemini API key is required for Gemini speech transcription.');
+      }
+      const model = ai.asrModel || 'gemini-2.5-flash';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(ai.asrApiKey)}`;
+      const cleanMime = mimeType.split(';')[0] || 'audio/webm';
+      const instruction = `${buildEnglishAsrHint(dictionary)} Output ONLY the transcribed English text.`;
+
+      const res = await fetchWithRetry(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
               {
-                inline_data: {
-                  mime_type: cleanMime,
-                  data: audioBuffer.toString('base64'),
-                },
+                parts: [
+                  { text: instruction },
+                  {
+                    inline_data: {
+                      mime_type: cleanMime,
+                      data: audioBuffer.toString('base64'),
+                    },
+                  },
+                ],
               },
             ],
-          },
-        ],
-      }),
+          }),
+        },
+        maxTimeoutMs,
+        2,
+        controller.signal
+      );
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini ASR failed (${res.status}): ${errText.slice(0, 220)}`);
+      }
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
+      return { text, detectedLanguage: 'en' };
+    }
+
+    // OpenAI / Groq / Custom Whisper-compatible multipart/form-data endpoint
+    const baseUrl =
+      ai.asrProvider === 'groq'
+        ? 'https://api.groq.com/openai/v1'
+        : (ai.asrBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+
+    if (ai.asrProvider !== 'custom_whisper' && !ai.asrApiKey) {
+      throw new Error(
+        `API key is missing for ${ai.asrProvider.toUpperCase()} ASR. Configure it in Settings > Transcription.`
+      );
+    }
+
+    const ext = mimeType.includes('wav')
+      ? 'wav'
+      : mimeType.includes('ogg')
+        ? 'ogg'
+        : mimeType.includes('mp4')
+          ? 'mp4'
+          : 'webm';
+
+    const form = new FormData();
+    const blob = new Blob([new Uint8Array(audioBuffer)], {
+      type: mimeType.split(';')[0] || 'audio/webm',
     });
+    form.append('file', blob, `dictation.${ext}`);
+    form.append(
+      'model',
+      ai.asrModel || (ai.asrProvider === 'groq' ? 'whisper-large-v3-turbo' : 'whisper-1')
+    );
+    form.append('language', 'en');
+    const promptHint = buildEnglishAsrHint(dictionary);
+    if (promptHint) {
+      form.append('prompt', promptHint);
+    }
+
+    const headers: Record<string, string> = {};
+    if (ai.asrApiKey) {
+      headers['Authorization'] = `Bearer ${ai.asrApiKey}`;
+    }
+
+    const res = await fetchWithRetry(
+      `${baseUrl}/audio/transcriptions`,
+      {
+        method: 'POST',
+        headers,
+        body: form,
+      },
+      maxTimeoutMs,
+      2,
+      controller.signal
+    );
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`Gemini ASR failed (${res.status}): ${errText.slice(0, 220)}`);
+      throw new Error(`ASR request failed (${res.status}): ${errText.slice(0, 220)}`);
     }
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
-    const detectedLanguage =
-      ai.language !== 'auto' ? ai.language : detectLanguageFromText(text, ai.preferredLanguage);
-    return { text, detectedLanguage };
+
+    const data = (await res.json()) as { text?: string; language?: string };
+    const text = filterOffensiveWords((data.text ?? '').trim());
+
+    return { text, detectedLanguage: 'en' };
+  } catch (err) {
+    if (timedOut) {
+      throw new Error(
+        `Transcription timed out after ${Math.round(maxTimeoutMs / 1000)}s and was cancelled.`
+      );
+    }
+    if (input.signal?.aborted) {
+      throw new Error('Transcription cancelled.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    input.signal?.removeEventListener('abort', onExternalAbort);
   }
-
-  // OpenAI / Groq / Custom Whisper-compatible multipart/form-data endpoint
-  const baseUrl =
-    ai.asrProvider === 'groq'
-      ? 'https://api.groq.com/openai/v1'
-      : (ai.asrBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
-
-  if (ai.asrProvider !== 'custom_whisper' && !ai.asrApiKey) {
-    throw new Error(
-      `API key is missing for ${ai.asrProvider.toUpperCase()} ASR. Configure it in Settings > Transcription.`
-    );
-  }
-
-  const ext = mimeType.includes('wav')
-    ? 'wav'
-    : mimeType.includes('ogg')
-      ? 'ogg'
-      : mimeType.includes('mp4')
-        ? 'mp4'
-        : 'webm';
-
-  const form = new FormData();
-  const blob = new Blob([new Uint8Array(audioBuffer)], {
-    type: mimeType.split(';')[0] || 'audio/webm',
-  });
-  form.append('file', blob, `dictation.${ext}`);
-  form.append(
-    'model',
-    ai.asrModel || (ai.asrProvider === 'groq' ? 'whisper-large-v3-turbo' : 'whisper-1')
-  );
-  const endpoint = ai.translateToEnglish ? 'translations' : 'transcriptions';
-  if (ai.language && ai.language !== 'auto' && !ai.translateToEnglish) {
-    form.append('language', ai.language);
-  } else if (!ai.translateToEnglish) {
-    form.append('response_format', 'verbose_json');
-  }
-  const promptHint = buildMultilingualAsrHint(ai, dictionary);
-  if (promptHint) {
-    form.append('prompt', promptHint);
-  }
-
-  const headers: Record<string, string> = {};
-  if (ai.asrApiKey) {
-    headers['Authorization'] = `Bearer ${ai.asrApiKey}`;
-  }
-
-  const res = await fetchWithRetry(`${baseUrl}/audio/${endpoint}`, {
-    method: 'POST',
-    headers,
-    body: form,
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`ASR request failed (${res.status}): ${errText.slice(0, 220)}`);
-  }
-
-  const data = (await res.json()) as { text?: string; language?: string };
-  const text = filterOffensiveWords((data.text ?? '').trim());
-  const normalized = normalizeLanguageCode(data.language);
-  const detectedLanguage =
-    ai.language !== 'auto'
-      ? ai.language
-      : (normalized ?? detectLanguageFromText(text, ai.preferredLanguage));
-
-  return { text, detectedLanguage };
 }
 
 /**
@@ -353,10 +380,9 @@ function buildSystemPrompt(input: TransformInput): string {
 
   if (input.mode === 'command' && input.activeApp.selectedText) {
     return [
-      'You are Saywise Command Mode, an inline text transformation assistant.',
+      'You are Saywise Command Mode, an inline English text transformation assistant.',
       'The user has selected text and spoken an editing instruction.',
       'Return ONLY the transformed text with no markdown fences, quotes, or commentary.',
-      'Preserve the original language unless the instruction explicitly asks to translate.',
       dictTerms ? `Custom dictionary: ${dictTerms}` : '',
     ]
       .filter(Boolean)
@@ -364,7 +390,7 @@ function buildSystemPrompt(input: TransformInput): string {
   }
 
   return [
-    'You are Saywise, a multilingual voice-to-text formatting engine.',
+    'You are Saywise, an English voice-to-text formatting engine.',
     getProcessingModeInstruction(input.ai.processingMode, input.ai.customPrompt),
     input.styles.removeFillerWords && input.ai.processingMode !== 'natural'
       ? 'Remove filler words and false starts.'
@@ -373,17 +399,11 @@ function buildSystemPrompt(input: TransformInput): string {
       ? 'Apply clean punctuation, sentence casing, and paragraph/list formatting when appropriate.'
       : '',
     `Target application: ${input.activeApp.processName || 'Unknown'} (${input.activeApp.category}), tone: ${tone}.`,
-    input.detectedLanguage
-      ? `Detected spoken language: ${getLanguageName(input.detectedLanguage)}.`
-      : '',
-    input.ai.translateToEnglish
-      ? 'Translate the text—including casual, colloquial, and regional spoken expressions—accurately into natural English while preserving technical terms and names.'
-      : 'CRITICAL: Preserve the original spoken language(s), colloquial/informal phrasing, and mixed-language code-switching. Do NOT translate into English or over-formalize regional dialects unless explicitly requested.',
-    'Never output profanity, slurs, or offensive/unparliamentary language in any language.',
+    'Never output profanity or offensive language.',
     'Preserve all names, numbers, and technical terms.',
     dictTerms ? `Preferred vocabulary/spellings: ${dictTerms}.` : '',
     snippetList ? `Expand these spoken snippet triggers if present: ${snippetList}.` : '',
-    'Output ONLY the final formatted text with no commentary.',
+    'Output ONLY the final formatted English text with no commentary.',
   ]
     .filter(Boolean)
     .join('\n');

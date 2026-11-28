@@ -4,16 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
-import {
-  detectLanguageFromText,
-  normalizeLanguageCode,
-  SupportedLanguageCode,
-} from '../shared/languages';
+import { SupportedLanguageCode } from '../shared/languages';
 import { AiBackendSettings, DictionaryEntry, LocalWhisperModelId } from '../shared/types';
 
 const execFileAsync = promisify(execFile);
 
 const BUNDLED_MODEL_FILENAME = 'ggml-tiny.bin';
+export const MAX_WHISPER_TIMEOUT_MS = 8000;
 
 export interface LocalWhisperModelMeta {
   id: LocalWhisperModelId;
@@ -27,37 +24,37 @@ export const LOCAL_WHISPER_MODELS: readonly LocalWhisperModelMeta[] = [
   {
     id: 'tiny',
     filename: 'ggml-tiny.bin',
-    label: 'Tiny (Bundled)',
+    label: 'Tiny (Bundled — Recommended)',
     sizeLabel: '77 MB',
-    description: 'Fastest offline model, best for English. Limited accuracy on colloquial Tamil & regional dialects.',
+    description: 'Fastest offline English model (~2–3s on CPU). Included out of the box.',
   },
   {
     id: 'base',
     filename: 'ggml-base.bin',
     label: 'Base',
     sizeLabel: '148 MB',
-    description: 'Faster lightweight upgrade over Tiny.',
+    description: 'Higher offline English accuracy while staying fast on CPU.',
   },
   {
     id: 'small',
     filename: 'ggml-small.bin',
-    label: 'Small (Recommended for Colloquial / Tamil)',
+    label: 'Small',
     sizeLabel: '488 MB',
-    description: 'Strong multilingual & colloquial accuracy (English, Hindi, Tamil) on CPU.',
+    description: 'Strong offline English accuracy; may exceed the 8s timeout on slower CPUs.',
   },
   {
     id: 'medium',
     filename: 'ggml-medium.bin',
     label: 'Medium',
     sizeLabel: '1.5 GB',
-    description: 'High multilingual & dialect accuracy; slower on CPU.',
+    description: 'High offline English accuracy; slow on CPU-only PCs.',
   },
   {
     id: 'large-v3-turbo',
     filename: 'ggml-large-v3-turbo.bin',
     label: 'Large v3 Turbo (Slow on CPU)',
     sizeLabel: '1.6 GB',
-    description: 'Best offline accuracy, but very slow on CPU-only PCs. Use Small for fast CPU transcription or Groq for cloud.',
+    description: 'Highest offline accuracy, but slow on CPU-only PCs. Use Tiny/Base for CPU or Groq Whisper for cloud.',
   },
 ] as const;
 
@@ -282,7 +279,7 @@ export function buildWhisperCliArgs(params: {
     '-f',
     wavPath,
     '-l',
-    ai.language === 'auto' ? 'auto' : ai.language,
+    'en',
     '-t',
     String(cpuCount),
     '-bs',
@@ -298,10 +295,6 @@ export function buildWhisperCliArgs(params: {
     tmpBase,
   ];
 
-  if (ai.translateToEnglish) {
-    args.push('-tr');
-  }
-
   if (vocab) {
     args.push('--prompt', vocab);
   }
@@ -316,8 +309,12 @@ export async function transcribeWithLocalWhisper(
   wavBuffer: Buffer,
   ai: AiBackendSettings,
   dictionary: DictionaryEntry[] = [],
-  userDataDir?: string
+  userDataDir?: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<{ text: string; detectedLanguage: SupportedLanguageCode }> {
+  if (options?.signal?.aborted) {
+    throw new Error('Transcription cancelled.');
+  }
   const cliPath = getWhisperCliPath();
   if (!fs.existsSync(cliPath)) {
     throw new Error(`Offline Whisper binary not found at ${cliPath}`);
@@ -346,19 +343,27 @@ export async function transcribeWithLocalWhisper(
       ai,
       dictionary,
     });
-    const isFastModel = modelId === 'tiny' || modelId === 'base';
-    const timeoutMs = isFastModel ? 60000 : 240000;
+    const timeoutMs = Math.min(options?.timeoutMs ?? MAX_WHISPER_TIMEOUT_MS, MAX_WHISPER_TIMEOUT_MS);
 
     try {
       await execFileAsync(cliPath, args, {
         windowsHide: true,
         timeout: timeoutMs,
+        signal: options?.signal,
       });
     } catch (err) {
-      const execErr = err as { killed?: boolean; code?: string | number; stderr?: string };
+      const execErr = err as { name?: string; killed?: boolean; code?: string | number; stderr?: string };
+      if (execErr.name === 'AbortError' || options?.signal?.aborted) {
+        if (execErr.killed || execErr.code === 'ETIMEDOUT') {
+          throw new Error(
+            `Transcription timed out after ${Math.round(timeoutMs / 1000)}s and was cancelled.`
+          );
+        }
+        throw new Error('Transcription cancelled.');
+      }
       if (execErr.killed || execErr.code === 'ETIMEDOUT') {
         throw new Error(
-          `Offline Whisper timed out after ${Math.round(timeoutMs / 1000)}s using "${modelId}" on CPU. Switch to "small" or "base" (or use Groq Whisper / Gemini) in Settings → Transcription.`
+          `Transcription timed out after ${Math.round(timeoutMs / 1000)}s and was cancelled. Use Tiny/Base offline model or Groq Whisper for faster results.`
         );
       }
       const detail = execErr.stderr?.trim() || (err instanceof Error ? err.message : String(err));
@@ -376,20 +381,12 @@ export async function transcribeWithLocalWhisper(
         .replace(/\[(?:BLANK_AUDIO|Silence|INAUDIBLE)\]/gi, '')
         .replace(/\s+/g, ' ')
         .trim();
-      const norm = normalizeLanguageCode(parsed.result?.language);
-      const scriptLang = detectLanguageFromText(text, ai.preferredLanguage);
-      const detectedLanguage =
-        ai.language !== 'auto'
-          ? ai.language
-          : scriptLang !== ai.preferredLanguage
-            ? scriptLang
-            : (norm ?? scriptLang);
-      return { text, detectedLanguage };
+      return { text, detectedLanguage: 'en' };
     }
 
     return {
       text: '',
-      detectedLanguage: ai.language === 'auto' ? ai.preferredLanguage : ai.language,
+      detectedLanguage: 'en',
     };
   } finally {
     for (const p of [wavPath, jsonPath]) {

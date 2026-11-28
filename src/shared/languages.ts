@@ -1,68 +1,54 @@
-export type SupportedLanguageCode = 'en' | 'hi' | 'ta';
+export type SupportedLanguageCode = 'en';
 
-export type LanguageSelection = 'auto' | SupportedLanguageCode;
+export type LanguageSelection = SupportedLanguageCode;
 
 export interface SupportedLanguage {
   code: SupportedLanguageCode;
   name: string;
   nativeName: string;
-  scriptFamily: 'latin' | 'devanagari' | 'tamil';
+  scriptFamily: 'latin';
 }
 
 /**
- * Languages supported by Saywise in exact display order:
- * English, Hindi, Tamil.
+ * Saywise focuses exclusively on English speech recognition and text formatting.
  */
 export const SUPPORTED_LANGUAGES: readonly SupportedLanguage[] = [
   { code: 'en', name: 'English', nativeName: 'English', scriptFamily: 'latin' },
-  { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी', scriptFamily: 'devanagari' },
-  { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்', scriptFamily: 'tamil' },
 ] as const;
 
 export const SUPPORTED_LANGUAGE_CODES: readonly SupportedLanguageCode[] = SUPPORTED_LANGUAGES.map(
   (l) => l.code
 );
 
-export const INDIAN_ENGLISH_COMBINATIONS = ['Hindi-English', 'Tamil-English'] as const;
-
 export function getLanguageName(code: string): string {
-  if (code === 'auto') return 'Auto-Detect';
+  if (code === 'en' || code === 'auto') return 'English';
   const found = SUPPORTED_LANGUAGES.find((l) => l.code === code);
-  return found ? found.name : code;
+  return found ? found.name : 'English';
 }
 
 export function isSupportedLanguageCode(code: string): code is SupportedLanguageCode {
-  return SUPPORTED_LANGUAGE_CODES.includes(code as SupportedLanguageCode);
+  return code === 'en';
 }
 
 /**
- * Normalizes a provider-returned language name or ISO code to a supported code.
+ * Normalizes a provider-returned language name or ISO code to English ('en') or null.
  */
 export function normalizeLanguageCode(raw?: string | null): SupportedLanguageCode | null {
   if (!raw) return null;
   const cleaned = raw.trim().toLowerCase();
   const short = cleaned.split(/[-_]/)[0];
-  if (isSupportedLanguageCode(short)) return short;
-
-  const byName: Record<string, SupportedLanguageCode> = {
-    english: 'en',
-    hindi: 'hi',
-    tamil: 'ta',
-  };
-  return byName[cleaned] ?? null;
+  if (short === 'en' || cleaned === 'english') return 'en';
+  return null;
 }
 
 /**
- * Lightweight Unicode-script detector for English, Hindi, and Tamil.
+ * Returns English ('en') as the active language.
  */
 export function detectLanguageFromText(
-  text: string,
-  preferred: SupportedLanguageCode = 'en'
+  _text: string,
+  _preferred: SupportedLanguageCode = 'en'
 ): SupportedLanguageCode {
-  if (!text.trim()) return preferred;
-  if (/[\u0B80-\u0BFF]/.test(text)) return 'ta'; // Tamil
-  if (/[\u0900-\u097F]/.test(text)) return 'hi'; // Devanagari (Hindi)
-  return preferred;
+  return 'en';
 }
 
 export interface ProviderLanguageSupport {
@@ -75,32 +61,32 @@ export interface ProviderLanguageSupport {
 export const PROVIDER_LANGUAGE_SUPPORT: Record<string, ProviderLanguageSupport> = {
   local_whisper: {
     supportsAll: true,
-    supportsAutoDetect: true,
-    supportsMixedCodeSwitching: true,
-    note: 'Built-in offline Whisper runs 100% locally for English, Hindi, and Tamil.',
+    supportsAutoDetect: false,
+    supportsMixedCodeSwitching: false,
+    note: 'Built-in offline Whisper runs 100% locally for English.',
   },
   openai: {
     supportsAll: true,
-    supportsAutoDetect: true,
-    supportsMixedCodeSwitching: true,
-    note: 'OpenAI Whisper supports English, Hindi, and Tamil with automatic detection.',
+    supportsAutoDetect: false,
+    supportsMixedCodeSwitching: false,
+    note: 'OpenAI Whisper transcribes English speech.',
   },
   groq: {
     supportsAll: true,
-    supportsAutoDetect: true,
-    supportsMixedCodeSwitching: true,
-    note: 'Groq Whisper Large v3 supports English, Hindi, and Tamil with fast code-switching.',
+    supportsAutoDetect: false,
+    supportsMixedCodeSwitching: false,
+    note: 'Groq Whisper Large v3 Turbo provides ultra-fast English transcription.',
   },
   gemini: {
     supportsAll: true,
-    supportsAutoDetect: true,
-    supportsMixedCodeSwitching: true,
-    note: 'Google Gemini Multimodal supports English, Hindi, Tamil, and mixed speech.',
+    supportsAutoDetect: false,
+    supportsMixedCodeSwitching: false,
+    note: 'Google Gemini Multimodal transcribes English speech.',
   },
   custom_whisper: {
     supportsAll: true,
-    supportsAutoDetect: true,
-    supportsMixedCodeSwitching: true,
+    supportsAutoDetect: false,
+    supportsMixedCodeSwitching: false,
     note: 'Depends on your self-hosted Whisper model.',
   },
   local_demo: {

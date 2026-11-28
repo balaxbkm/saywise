@@ -10,70 +10,36 @@ import {
 } from '../shared/languages';
 import { DEFAULT_SETTINGS, SaywiseStore } from './store';
 import { ASR_PROVIDER_DEFAULTS, LLM_PROVIDER_DEFAULTS } from '../shared/types';
-import { buildWhisperCliArgs, LOCAL_WHISPER_MODELS, resolveWhisperModelPath } from './localWhisper';
+import {
+  buildWhisperCliArgs,
+  LOCAL_WHISPER_MODELS,
+  MAX_WHISPER_TIMEOUT_MS,
+  resolveWhisperModelPath,
+} from './localWhisper';
 import { filterOffensiveWords } from './profanityFilter';
 import {
   applyLocalCleanup,
   listOllamaModels,
+  MAX_TRANSCRIPTION_TIMEOUT_MS,
   transcribeAudio,
   transformText,
 } from './textPipeline';
 import { acceleratorToWin32Vks } from './winHelper';
 
-describe('Multilingual Support (English, Hindi, Tamil)', () => {
-  it('supports only English, Hindi, and Tamil in exact order', () => {
-    expect(SUPPORTED_LANGUAGES).toHaveLength(3);
-    expect(SUPPORTED_LANGUAGE_CODES).toEqual(['en', 'hi', 'ta']);
+describe('English Language Support', () => {
+  it('supports only English', () => {
+    expect(SUPPORTED_LANGUAGES).toHaveLength(1);
+    expect(SUPPORTED_LANGUAGE_CODES).toEqual(['en']);
+    expect(detectLanguageFromText('Hello, this is a Windows desktop voice test.', 'en')).toBe('en');
   });
 
-  it.each([
-    ['en', 'Hello, this is a Windows desktop voice test.'],
-    ['hi', 'नमस्ते, यह हिंदी आवाज़ परीक्षण है।'],
-    ['ta', 'வணக்கம், இது தமிழ் குரல் சோதனை.'],
-  ] as const)('detects %s script/language accurately', (expected, sample) => {
-    expect(detectLanguageFromText(sample, 'en')).toBe(expected);
-  });
-
-  it('detects Tamil-English and Hindi-English mixed speech and preserves original scripts', () => {
-    const tamilEnglish = 'நான் இப்போ React component deploy பண்ணிட்டேன்';
-    const hindiEnglish = 'मैं अभी TypeScript build run कर रहा हूँ';
-
-    expect(detectLanguageFromText(tamilEnglish, 'en')).toBe('ta');
-    expect(detectLanguageFromText(hindiEnglish, 'en')).toBe('hi');
-
-    const cleanedTa = applyLocalCleanup(
-      tamilEnglish,
-      DEFAULT_SETTINGS.styles,
-      [{ id: 'd1', word: 'React', createdAt: '' }],
-      []
-    );
-    expect(cleanedTa).toContain('நான்');
-    expect(cleanedTa).toContain('React');
-
-    const cleanedHi = applyLocalCleanup(
-      hindiEnglish,
-      DEFAULT_SETTINGS.styles,
-      [{ id: 'd2', word: 'TypeScript', createdAt: '' }],
-      []
-    );
-    expect(cleanedHi).toContain('मैं');
-    expect(cleanedHi).toContain('TypeScript');
-  });
-
-  it('normalizes provider language names and ISO codes for kept languages only', () => {
+  it('normalizes English language names and ISO codes and rejects removed languages', () => {
     expect(normalizeLanguageCode('English')).toBe('en');
-    expect(normalizeLanguageCode('Hindi')).toBe('hi');
-    expect(normalizeLanguageCode('Tamil')).toBe('ta');
-    expect(normalizeLanguageCode('ta-IN')).toBe('ta');
-    expect(normalizeLanguageCode('French')).toBeNull();
-    expect(normalizeLanguageCode('Spanish')).toBeNull();
+    expect(normalizeLanguageCode('en-US')).toBe('en');
+    expect(normalizeLanguageCode('Hindi')).toBeNull();
+    expect(normalizeLanguageCode('Tamil')).toBeNull();
+    expect(normalizeLanguageCode('ta-IN')).toBeNull();
     expect(normalizeLanguageCode('unknown-lang')).toBeNull();
-  });
-
-  it('uses preferred fallback language when script is ambiguous', () => {
-    expect(detectLanguageFromText('ok 123', 'ta')).toBe('ta');
-    expect(detectLanguageFromText('hello world', 'en')).toBe('en');
-    expect(detectLanguageFromText('   ', 'hi')).toBe('hi');
   });
 });
 
@@ -101,10 +67,9 @@ describe('AI Processing Modes & Technical Vocabulary', () => {
     expect(natural).toBe('um hello world');
   });
 
-  it('blocks offensive and unparliamentary words across languages and defaults to dark theme', () => {
+  it('blocks offensive words in English and defaults to dark theme', () => {
     expect(DEFAULT_SETTINGS.general.theme).toBe('dark');
     expect(filterOffensiveWords('Hello fuck world')).toBe('Hello *** world');
-    expect(filterOffensiveWords('यह चूतिया बात है')).toBe('यह *** बात है');
     expect(filterOffensiveWords('Normal clean sentence')).toBe('Normal clean sentence');
   });
 });
@@ -122,7 +87,7 @@ describe('SQLite Persistence & Security', () => {
           asrProvider: 'groq',
           asrApiKey: 'gsk_secret_should_not_persist',
           llmApiKey: 'sk_secret_should_not_persist',
-          language: 'ta',
+          language: 'en',
         },
       });
 
@@ -130,15 +95,15 @@ describe('SQLite Persistence & Security', () => {
         id: 'h1',
         createdAt: new Date().toISOString(),
         durationMs: 3000,
-        rawText: 'வணக்கம்',
-        formattedText: 'வணக்கம்',
+        rawText: 'hello world',
+        formattedText: 'Hello world.',
         mode: 'dictation',
         processingMode: 'clean',
-        language: 'ta',
+        language: 'en',
         appName: 'notepad',
         appCategory: 'other',
-        wordCount: 1,
-        wpm: 20,
+        wordCount: 2,
+        wpm: 40,
         provider: 'groq/local_rules',
         insertedIntoApp: true,
       });
@@ -149,11 +114,11 @@ describe('SQLite Persistence & Security', () => {
 
       expect(fs.existsSync(path.join(tmpDir, 'saywise.sqlite'))).toBe(true);
       expect(snap.settings.ai.asrProvider).toBe('groq');
-      expect(snap.settings.ai.language).toBe('ta');
+      expect(snap.settings.ai.language).toBe('en');
       expect(snap.settings.ai.asrApiKey).toBe('');
       expect(snap.settings.ai.llmApiKey).toBe('');
       expect(snap.history).toHaveLength(1);
-      expect(snap.history[0].language).toBe('ta');
+      expect(snap.history[0].language).toBe('en');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -283,38 +248,38 @@ describe('Global Shortcuts & API Error Handling', () => {
       modelPath: 'ggml-large-v3-turbo.bin',
       wavPath: 'in.wav',
       tmpBase: 'out',
-      ai: { ...DEFAULT_SETTINGS.ai, localWhisperModel: 'large-v3-turbo', language: 'ta', translateToEnglish: true },
+      ai: { ...DEFAULT_SETTINGS.ai, localWhisperModel: 'large-v3-turbo', language: 'en', translateToEnglish: false },
       threads: 8,
     });
     expect(largeArgs).toContain('-t');
     expect(largeArgs[largeArgs.indexOf('-t') + 1]).toBe('8');
     expect(largeArgs[largeArgs.indexOf('-bs') + 1]).toBe('1');
     expect(largeArgs[largeArgs.indexOf('-bo') + 1]).toBe('1');
-    expect(largeArgs[largeArgs.indexOf('-l') + 1]).toBe('ta');
-    expect(largeArgs).toContain('-tr');
+    expect(largeArgs[largeArgs.indexOf('-l') + 1]).toBe('en');
+    expect(largeArgs).not.toContain('-tr');
 
     const tinyArgs = buildWhisperCliArgs({
       modelPath: 'ggml-tiny.bin',
       wavPath: 'in.wav',
       tmpBase: 'out',
-      ai: { ...DEFAULT_SETTINGS.ai, localWhisperModel: 'tiny', language: 'auto', translateToEnglish: false },
+      ai: { ...DEFAULT_SETTINGS.ai, localWhisperModel: 'tiny', language: 'en', translateToEnglish: false },
       threads: 6,
     });
     expect(tinyArgs[tinyArgs.indexOf('-bs') + 1]).toBe('2');
     expect(tinyArgs[tinyArgs.indexOf('-bo') + 1]).toBe('2');
-    expect(tinyArgs[tinyArgs.indexOf('-l') + 1]).toBe('auto');
+    expect(tinyArgs[tinyArgs.indexOf('-l') + 1]).toBe('en');
     expect(tinyArgs).not.toContain('-tr');
   });
 
   it('defaults to Built-in Offline Whisper ASR and Local Rule-Based Cleanup LLM without API keys', async () => {
     expect(DEFAULT_SETTINGS.ai.asrProvider).toBe('local_whisper');
-    expect(DEFAULT_SETTINGS.ai.localWhisperModel).toBe('small');
+    expect(DEFAULT_SETTINGS.ai.localWhisperModel).toBe('tiny');
     expect(DEFAULT_SETTINGS.ai.asrModel).toBe('');
     expect(DEFAULT_SETTINGS.ai.asrBaseUrl).toBe('');
     expect(DEFAULT_SETTINGS.ai.llmProvider).toBe('local_rules');
     expect(DEFAULT_SETTINGS.ai.llmModel).toBe('');
     expect(DEFAULT_SETTINGS.ai.llmBaseUrl).toBe('');
-    expect(DEFAULT_SETTINGS.ai.language).toBe('auto');
+    expect(DEFAULT_SETTINGS.ai.language).toBe('en');
 
     const cleaned = await transformText({
       rawText: 'um hello saywise team today',
@@ -354,19 +319,19 @@ describe('Global Shortcuts & API Error Handling', () => {
     expect(LLM_PROVIDER_DEFAULTS.groq.baseUrl).toBe('https://api.groq.com/openai/v1');
   });
 
-  it('supports Groq Whisper Ultra-Fast ASR and Groq LLM when configured with auto-detect + dictionary hints', async () => {
+  it('supports Groq Whisper Ultra-Fast ASR and Groq LLM for English with dictionary hints', async () => {
     const calls: Array<{ url: string; body: unknown }> = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       calls.push({ url, body: init?.body });
       if (url.includes('/audio/transcriptions')) {
         return new Response(
-          JSON.stringify({ text: 'Saywise Groq test வணக்கம்', language: 'tamil' }),
+          JSON.stringify({ text: 'Saywise Groq English test', language: 'english' }),
           { status: 200 }
         );
       }
       return new Response(
-        JSON.stringify({ choices: [{ message: { content: 'Saywise Groq test வணக்கம்.' } }] }),
+        JSON.stringify({ choices: [{ message: { content: 'Saywise Groq English test.' } }] }),
         { status: 200 }
       );
     });
@@ -391,12 +356,12 @@ describe('Global Shortcuts & API Error Handling', () => {
         ],
       });
 
-      expect(asrResult.text).toBe('Saywise Groq test வணக்கம்');
-      expect(asrResult.detectedLanguage).toBe('ta');
+      expect(asrResult.text).toBe('Saywise Groq English test');
+      expect(asrResult.detectedLanguage).toBe('en');
       expect(calls[0].url).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
       const form = calls[0].body as FormData;
       expect(form.get('model')).toBe('whisper-large-v3-turbo');
-      expect(form.get('response_format')).toBe('verbose_json');
+      expect(form.get('language')).toBe('en');
       expect(String(form.get('prompt'))).toContain('Vocabulary hints: Saywise, Vitest.');
 
       const llmOut = await transformText({
@@ -410,11 +375,53 @@ describe('Global Shortcuts & API Error Handling', () => {
         detectedLanguage: asrResult.detectedLanguage,
       });
 
-      expect(llmOut).toBe('Saywise Groq test வணக்கம்.');
+      expect(llmOut).toBe('Saywise Groq English test.');
       expect(calls[1].url).toBe('https://api.groq.com/openai/v1/chat/completions');
       const llmPayload = JSON.parse(String(calls[1].body));
       expect(llmPayload.model).toBe('llama-3.3-70b-versatile');
       expect(llmPayload.messages[0].content).toContain('Preferred vocabulary/spellings: Saywise.');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('enforces an 8s maximum transcription timeout and cancels cleanly on timeout or abort', async () => {
+    expect(MAX_TRANSCRIPTION_TIMEOUT_MS).toBe(8000);
+    expect(MAX_WHISPER_TIMEOUT_MS).toBe(8000);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('The operation was aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    });
+
+    try {
+      await expect(
+        transcribeAudio({
+          audioBuffer: Buffer.from('fake-audio'),
+          mimeType: 'audio/webm',
+          ai: { ...DEFAULT_SETTINGS.ai, asrProvider: 'openai', asrApiKey: 'sk-test' },
+          dictionary: [],
+          timeoutMs: 80,
+        })
+      ).rejects.toThrow(/timed out.*cancelled/i);
+
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 30);
+      await expect(
+        transcribeAudio({
+          audioBuffer: Buffer.from('fake-audio'),
+          mimeType: 'audio/webm',
+          ai: { ...DEFAULT_SETTINGS.ai, asrProvider: 'openai', asrApiKey: 'sk-test' },
+          dictionary: [],
+          signal: controller.signal,
+          timeoutMs: 8000,
+        })
+      ).rejects.toThrow(/Transcription cancelled/i);
     } finally {
       fetchSpy.mockRestore();
     }

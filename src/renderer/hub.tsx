@@ -14,7 +14,7 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import { getLanguageName, LanguageSelection, SUPPORTED_LANGUAGES } from '../shared/languages';
+import { getLanguageName } from '../shared/languages';
 import { ProcessingMode, SaywiseSettings, SaywiseState } from '../shared/types';
 import logoDark from './assets/logo-dark.png';
 import logoLight from './assets/logo-light.png';
@@ -245,52 +245,28 @@ function HubApp(): React.ReactElement {
                   ))}
                 </select>
               </div>
-              <div className="field-grid">
-                <div>
-                  <label className="field-label">Processing Mode</label>
-                  <select
-                    className="select"
-                    value={state.settings.ai.processingMode}
-                    onChange={(e) =>
-                      void updateSettings({
-                        ai: {
-                          ...state.settings.ai,
-                          processingMode: e.target.value as ProcessingMode,
-                        },
-                      })
-                    }
-                  >
-                    <option value="natural">Natural</option>
-                    <option value="clean">Clean</option>
-                    <option value="professional">Professional</option>
-                    <option value="email">Email</option>
-                    <option value="message">Message</option>
-                    <option value="developer">Developer</option>
-                    <option value="custom">Custom</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="field-label">Language</label>
-                  <select
-                    className="select"
-                    value={state.settings.ai.language}
-                    onChange={(e) =>
-                      void updateSettings({
-                        ai: {
-                          ...state.settings.ai,
-                          language: e.target.value as LanguageSelection,
-                        },
-                      })
-                    }
-                  >
-                    <option value="auto">Auto-Detect (English, Hindi, Tamil)</option>
-                    {SUPPORTED_LANGUAGES.map((l) => (
-                      <option key={l.code} value={l.code}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label className="field-label">Processing Mode</label>
+                <select
+                  className="select"
+                  value={state.settings.ai.processingMode}
+                  onChange={(e) =>
+                    void updateSettings({
+                      ai: {
+                        ...state.settings.ai,
+                        processingMode: e.target.value as ProcessingMode,
+                      },
+                    })
+                  }
+                >
+                  <option value="natural">Natural</option>
+                  <option value="clean">Clean</option>
+                  <option value="professional">Professional</option>
+                  <option value="email">Email</option>
+                  <option value="message">Message</option>
+                  <option value="developer">Developer</option>
+                  <option value="custom">Custom</option>
+                </select>
               </div>
             </div>
 

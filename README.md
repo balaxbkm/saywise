@@ -9,7 +9,8 @@ Saywise is an independent, native Windows desktop voice-to-text dictation and AI
 ## Key Features
 
 - **Global Voice Activation**: System-wide Push-to-Talk (`Control+Space`), Hands-Free Toggle (`Control+Shift+Space`), Command Mode (`Alt+Shift+Space`), and Scratchpad (`Control+Alt+N`) shortcuts.
-- **12-Language Multilingual Support**: English, Tamil, Hindi, Telugu, Malayalam, Kannada, Spanish, French, German, Portuguese, Japanese, and Chinese (Simplified) — with automatic language detection and mixed-language code-switching priority (Tamil-English, Hindi-English, Telugu-English, Malayalam-English, Kannada-English) without unwanted translation.
+- **100% Offline English Transcription Out of the Box**: Bundled `whisper.cpp` (`ggml-tiny.bin`) + Local Rule-Based Cleanup work immediately with zero API keys or internet required, with an 8-second max transcription timeout and manual Cancel support.
+- **Optional Cloud & Local LLM Providers**: Switch seamlessly to **Groq Whisper**, **OpenAI Whisper**, **Google Gemini**, **Custom Whisper HTTP Server**, or **Ollama** — Settings dynamically shows only relevant fields and auto-fills models and base URLs.
 - **7 AI Text Processing Modes**: `Natural`, `Clean`, `Professional`, `Email`, `Message`, `Developer`, and `Custom` (plus an option to disable AI post-processing).
 - **Automatic Text Insertion**: Inserts formatted text directly into the active Windows application via Win32 `SendInput` (Ctrl+V paste with clipboard preservation or Unicode keyboard typing), with automatic clipboard fallback.
 - **Floating Recording Widget**: Always-on-top, draggable pill with live duration timer, 12-bar audio waveform, status indicators, and optional preview/edit before insertion.
@@ -47,17 +48,23 @@ git push origin main --follow-tags
 
 ---
 
-## API Configuration Guide
+## Configuration Guide
 
+Saywise works **100% offline in English** immediately after installation with no API keys required:
+- **Default ASR:** **Built-in Offline Whisper** (`ggml-tiny.bin`, bundled).
+- **Default Text Processing:** **Local Rule-Based Cleanup (Offline)**.
+
+To optionally use cloud providers or Ollama:
 1. Open **Saywise** and click **Settings** in the sidebar.
-2. Go to **Transcription** to choose your Speech-to-Text provider:
+2. Go to **Transcription** to choose your Speech-to-Text provider (fields, model, and Base URL update automatically):
+   - **Built-in Offline Whisper (100% Offline)** — bundled `Tiny` (77 MB), optional `Base` / `Small` / `Medium` / `Large v3 Turbo` downloads
+   - **Groq Whisper (Ultra-Fast)** (`whisper-large-v3-turbo`) — requires Groq API key (`gsk_...`)
    - **OpenAI Whisper** (`whisper-1`) — requires OpenAI API key (`sk-...`)
-   - **Groq Whisper** (`whisper-large-v3-turbo`) — requires Groq API key (`gsk_...`)
    - **Google Gemini Multimodal** (`gemini-2.5-flash`) — requires Gemini API key (`AIza...`)
    - **Custom Whisper HTTP Server** — point to any OpenAI-compatible `/v1/audio/transcriptions` endpoint
-   - **Local Demo** — offline demo mode (no API key required)
-3. Go to **AI Processing** to choose your LLM provider (`OpenAI`, `Groq`, `Google Gemini`, or `Local Rule-Based Cleanup`), select one of the 7 processing modes, or disable AI processing.
-4. API keys are saved directly into **Windows Credential Manager** (`Saywise:asrApiKey`, `Saywise:llmApiKey`), never in plaintext files.
+   - **Local Demo (Simulated)** — offline UI test mode
+3. Go to **AI Processing** to choose your LLM provider (`Local Rule-Based Cleanup`, `Ollama`, `OpenAI`, `Groq`, or `Google Gemini`), select one of the 7 processing modes, or disable AI processing.
+4. API keys are saved directly into **Windows Credential Manager** (`Saywise:asrApiKey`, `Saywise:llmApiKey`), never in plaintext files, and can be cleared anytime in **Settings → Privacy**.
 
 ---
 

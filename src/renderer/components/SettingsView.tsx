@@ -1,12 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import {
-  INDIAN_ENGLISH_COMBINATIONS,
-  LanguageSelection,
-  PROVIDER_LANGUAGE_SUPPORT,
-  SUPPORTED_LANGUAGES,
-  SupportedLanguageCode,
-} from '../../shared/languages';
+import { PROVIDER_LANGUAGE_SUPPORT } from '../../shared/languages';
 import {
   ASR_PROVIDER_DEFAULTS,
   AsrProviderType,
@@ -28,7 +22,6 @@ type SettingsTab =
   | 'general'
   | 'audio'
   | 'shortcuts'
-  | 'languages'
   | 'transcription'
   | 'ai'
   | 'history'
@@ -39,7 +32,6 @@ const TAB_LABELS: { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'audio', label: 'Audio' },
   { id: 'shortcuts', label: 'Shortcuts' },
-  { id: 'languages', label: 'Languages' },
   { id: 'transcription', label: 'Transcription' },
   { id: 'ai', label: 'AI Processing' },
   { id: 'history', label: 'History' },
@@ -192,7 +184,7 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
         <div>
           <h1 className="page-title">Settings</h1>
           <p className="page-subtitle">
-            Configure shortcuts, multilingual ASR (English, Hindi, Tamil), AI processing modes, privacy, and Windows behavior.
+            Configure shortcuts, English speech recognition, AI processing modes, privacy, and Windows behavior.
           </p>
         </div>
         {savedNotice && (
@@ -410,105 +402,6 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
         </div>
       )}
 
-      {subTab === 'languages' && (
-        <div className="card stack">
-          {ai.asrProvider === 'local_demo' ? (
-            <div className="page-subtitle">
-              Local Demo (Simulated) is selected under Transcription. Switch to Built-in Offline Whisper or a cloud ASR provider to configure language detection and translation.
-            </div>
-          ) : (
-            <>
-              <div className="field-grid">
-                <div>
-                  <label className="field-label">Spoken Language Mode</label>
-                  <select
-                    className="select"
-                    value={ai.language}
-                    onChange={(e) =>
-                      void update({ ai: { ...ai, language: e.target.value as LanguageSelection } })
-                    }
-                  >
-                    <option value="auto">Automatic Language Detection</option>
-                    {SUPPORTED_LANGUAGES.map((lang) => (
-                      <option key={lang.code} value={lang.code}>
-                        {lang.name} ({lang.nativeName})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {ai.language === 'auto' && (
-                  <div>
-                    <label className="field-label">Preferred / Fallback Language</label>
-                    <select
-                      className="select"
-                      value={ai.preferredLanguage}
-                      onChange={(e) =>
-                        void update({
-                          ai: { ...ai, preferredLanguage: e.target.value as SupportedLanguageCode },
-                        })
-                      }
-                    >
-                      {SUPPORTED_LANGUAGES.map((lang) => (
-                        <option key={lang.code} value={lang.code}>
-                          {lang.name} ({lang.nativeName})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              {!ai.translateToEnglish && (
-                <div className="toggle-row">
-                  <div>
-                    <strong>Multilingual &amp; Code-Switching Priority</strong>
-                    <div className="page-subtitle">
-                      Optimized for {INDIAN_ENGLISH_COMBINATIONS.join(', ')} without translating to English
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={ai.mixedLanguageMode}
-                    onChange={(e) =>
-                      void update({ ai: { ...ai, mixedLanguageMode: e.target.checked } })
-                    }
-                  />
-                </div>
-              )}
-
-              {ai.language !== 'en' && (
-                <div className="toggle-row">
-                  <div>
-                    <strong>Translate Speech to English</strong>
-                    <div className="page-subtitle">
-                      Automatically translate spoken speech from Hindi or Tamil into English
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={ai.translateToEnglish}
-                    onChange={(e) =>
-                      void update({ ai: { ...ai, translateToEnglish: e.target.checked } })
-                    }
-                  />
-                </div>
-              )}
-            </>
-          )}
-
-          <div
-            style={{
-              padding: 10,
-              borderRadius: 8,
-              background: 'var(--surface-muted)',
-              fontSize: 11.5,
-            }}
-          >
-            <strong>Active Provider Support ({ai.asrProvider}):</strong> {providerSupport.note}
-          </div>
-        </div>
-      )}
-
       {subTab === 'transcription' && (
         <div className="card stack">
           <div className="field-grid">
@@ -702,7 +595,7 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               )}
               <div className="page-subtitle">
                 {whisperDownloadStatus ||
-                  'Note: The bundled Tiny model (77 MB) is fast for English but weak on casual colloquial Tamil & regional dialects. Download Small (488 MB) or Large v3 Turbo (1.6 GB) for offline colloquial accuracy, or use Groq Whisper / Gemini.'}
+                  `${providerSupport.note} Bundled Tiny (77 MB) completes offline English transcription in ~2–4s on CPU (8s max timeout).`}
               </div>
             </div>
           )}
@@ -890,7 +783,7 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
                   <textarea
                     className="textarea"
                     rows={3}
-                    placeholder="e.g., Format as bullet points and keep Hindi/Tamil/English technical terms intact."
+                    placeholder="e.g., Format as concise English bullet points and preserve technical terms."
                     value={ai.customPrompt}
                     onChange={(e) => void update({ ai: { ...ai, customPrompt: e.target.value } })}
                   />
