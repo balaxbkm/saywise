@@ -272,4 +272,22 @@ describe('Global Shortcuts & API Error Handling', () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it('defaults microphonePermission to prompt and persists updates', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saywise-mic-test-'));
+    const store = new SaywiseStore(tmpDir);
+    await store.init();
+    expect(store.getSnapshot().settings.audio.microphonePermission).toBe('prompt');
+
+    await store.updateSettings({
+      audio: { ...store.getSnapshot().settings.audio, microphonePermission: 'granted' },
+    });
+    expect(store.getSnapshot().settings.audio.microphonePermission).toBe('granted');
+
+    await store.updateSettings({
+      audio: { ...store.getSnapshot().settings.audio, microphonePermission: 'denied' },
+    });
+    expect(store.getSnapshot().settings.audio.microphonePermission).toBe('denied');
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
 });

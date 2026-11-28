@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: SaywiseSettings = {
     muteSystemAudio: false,
     soundEffects: true,
     silenceThreshold: 0.015,
+    microphonePermission: 'prompt',
   },
   ai: {
     asrProvider: 'local_whisper',

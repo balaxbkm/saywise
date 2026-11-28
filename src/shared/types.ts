@@ -104,12 +104,15 @@ export interface StyleSettings {
   autoCapitalize: boolean;
 }
 
+export type MicrophonePermissionStatus = 'prompt' | 'granted' | 'denied';
+
 export interface AudioSettings {
   selectedDeviceId: string;
   selectedDeviceLabel: string;
   muteSystemAudio: boolean;
   soundEffects: boolean;
   silenceThreshold: number;
+  microphonePermission: MicrophonePermissionStatus;
 }
 
 export interface AiBackendSettings {

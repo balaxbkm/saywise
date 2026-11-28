@@ -8,6 +8,7 @@ import {
   Menu,
   nativeImage,
   screen,
+  session,
   Tray,
 } from 'electron';
 import fs from 'node:fs';
@@ -42,6 +43,52 @@ let credentials: WindowsCredentialManager;
 let credentialsStoredInVault = false;
 let isQuitting = false;
 let resetTimer: NodeJS.Timeout | null = null;
+let permissionPromptPromise: Promise<boolean> | null = null;
+
+async function ensureMicrophonePermission(): Promise<{ granted: boolean; prompted: boolean }> {
+  const current = store.getSnapshot().settings.audio.microphonePermission;
+  if (current === 'granted') return { granted: true, prompted: false };
+  if (current === 'denied') return { granted: false, prompted: false };
+
+  if (permissionPromptPromise) {
+    const granted = await permissionPromptPromise;
+    return { granted, prompted: true };
+  }
+
+  permissionPromptPromise = (async () => {
+    const opts: Electron.MessageBoxOptions = {
+      type: 'question',
+      title: 'Microphone Permission',
+      message: 'Saywise needs access to your microphone',
+      detail:
+        'Allow Saywise to use your microphone to record and transcribe speech? You can change this anytime in Settings → Audio.',
+      buttons: ['Allow Microphone', 'Deny'],
+      defaultId: 0,
+      cancelId: 1,
+    };
+    const res =
+      hubWindow && !hubWindow.isDestroyed() && hubWindow.isVisible()
+        ? await dialog.showMessageBox(hubWindow, opts)
+        : await dialog.showMessageBox(opts);
+    const granted = res.response === 0;
+    const snap = store.getSnapshot();
+    await store.updateSettings({
+      audio: {
+        ...snap.settings.audio,
+        microphonePermission: granted ? 'granted' : 'denied',
+      },
+    });
+    broadcastState();
+    return granted;
+  })();
+
+  try {
+    const granted = await permissionPromptPromise;
+    return { granted, prompted: true };
+  } finally {
+    permissionPromptPromise = null;
+  }
+}
 
 const runtimeState: {
   status: DictationStatus;
@@ -352,6 +399,24 @@ async function startDictation(mode: DictationMode = 'dictation', isPtt = false):
   if (resetTimer) {
     clearTimeout(resetTimer);
     resetTimer = null;
+  }
+
+  const { granted, prompted } = await ensureMicrophonePermission();
+  if (!granted) {
+    runtimeState.status = 'error';
+    runtimeState.lastError = 'Microphone permission denied. Enable it in Settings → Audio.';
+    broadcastState();
+    resetTimer = setTimeout(() => {
+      if (runtimeState.status === 'error') {
+        runtimeState.status = 'idle';
+        broadcastState();
+      }
+    }, 4000);
+    return;
+  }
+  if (prompted) {
+    // Avoid immediate PTT key-release stop if the user had to click the permission dialog.
+    isPtt = false;
   }
 
   runtimeState.lastError = null;
@@ -735,6 +800,22 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     store = new SaywiseStore(app.getPath('userData'));
     await store.init();
+
+    session.defaultSession.setPermissionCheckHandler((_, permission) => {
+      if (permission === 'media') {
+        return store.getSnapshot().settings.audio.microphonePermission === 'granted';
+      }
+      return true;
+    });
+    session.defaultSession.setPermissionRequestHandler((_, permission, callback) => {
+      if (permission === 'media') {
+        void ensureMicrophonePermission()
+          .then(({ granted }) => callback(granted))
+          .catch(() => callback(false));
+        return;
+      }
+      callback(true);
+    });
 
     helper = new WindowsNativeHelper();
     credentials = new WindowsCredentialManager(helper);

@@ -295,6 +295,41 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               }
             />
           </div>
+          <div className="toggle-row">
+            <div>
+              <strong>Microphone Permission</strong>
+              <div className="page-subtitle">
+                Status:{' '}
+                {audio.microphonePermission === 'granted'
+                  ? 'Allowed'
+                  : audio.microphonePermission === 'denied'
+                    ? 'Denied (recording blocked)'
+                    : 'Not asked yet (will prompt on first recording)'}
+              </div>
+            </div>
+            <div className="row" style={{ gap: 6 }}>
+              {audio.microphonePermission !== 'granted' && (
+                <button
+                  className="btn btn-primary"
+                  onClick={() =>
+                    void update({ audio: { ...audio, microphonePermission: 'granted' } })
+                  }
+                >
+                  Allow
+                </button>
+              )}
+              {audio.microphonePermission !== 'prompt' && (
+                <button
+                  className="btn"
+                  onClick={() =>
+                    void update({ audio: { ...audio, microphonePermission: 'prompt' } })
+                  }
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
