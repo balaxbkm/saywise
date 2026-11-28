@@ -55,9 +55,9 @@ export const LOCAL_WHISPER_MODELS: readonly LocalWhisperModelMeta[] = [
   {
     id: 'large-v3-turbo',
     filename: 'ggml-large-v3-turbo.bin',
-    label: 'Large v3 Turbo (Best Accuracy)',
+    label: 'Large v3 Turbo (Slow on CPU)',
     sizeLabel: '1.6 GB',
-    description: 'Best offline accuracy for casual colloquial speech & mixed languages.',
+    description: 'Best offline accuracy, but very slow on CPU-only PCs. Use Small for fast CPU transcription or Groq for cloud.',
   },
 ] as const;
 
@@ -260,6 +260,55 @@ export async function downloadLocalWhisperModel(
   }
 }
 
+export function buildWhisperCliArgs(params: {
+  modelPath: string;
+  wavPath: string;
+  tmpBase: string;
+  ai: AiBackendSettings;
+  dictionary?: DictionaryEntry[];
+  threads?: number;
+}): string[] {
+  const { modelPath, wavPath, tmpBase, ai, dictionary = [], threads } = params;
+  const modelId = ai.localWhisperModel ?? 'tiny';
+  const isFastModel = modelId === 'tiny' || modelId === 'base';
+  const cpuCount = threads ?? Math.max(4, Math.min(8, os.cpus().length || 4));
+  // Greedy decoding (-bs 1 -bo 1) avoids a ~5x CPU slowdown on small/medium/large-v3-turbo.
+  const beamSize = isFastModel ? '2' : '1';
+  const vocab = dictionary.map((d) => d.word).slice(0, 25).join(', ');
+
+  const args = [
+    '-m',
+    modelPath,
+    '-f',
+    wavPath,
+    '-l',
+    ai.language === 'auto' ? 'auto' : ai.language,
+    '-t',
+    String(cpuCount),
+    '-bs',
+    beamSize,
+    '-bo',
+    beamSize,
+    '-mc',
+    '64',
+    '-sns',
+    '-nt',
+    '-oj',
+    '-of',
+    tmpBase,
+  ];
+
+  if (ai.translateToEnglish) {
+    args.push('-tr');
+  }
+
+  if (vocab) {
+    args.push('--prompt', vocab);
+  }
+
+  return args;
+}
+
 /**
  * Transcribes 16kHz mono PCM WAV audio completely offline using bundled whisper.cpp.
  */
@@ -290,39 +339,31 @@ export async function transcribeWithLocalWhisper(
   try {
     fs.writeFileSync(wavPath, wavBuffer);
 
-    const vocab = dictionary.map((d) => d.word).slice(0, 25).join(', ');
-    const args = [
-      '-m',
+    const args = buildWhisperCliArgs({
       modelPath,
-      '-f',
       wavPath,
-      '-l',
-      ai.language === 'auto' ? 'auto' : ai.language,
-      '-bs',
-      '5',
-      '-bo',
-      '5',
-      '-mc',
-      '64',
-      '-sns',
-      '-nt',
-      '-oj',
-      '-of',
       tmpBase,
-    ];
-
-    if (ai.translateToEnglish) {
-      args.push('-tr');
-    }
-
-    if (vocab) {
-      args.push('--prompt', vocab);
-    }
-
-    await execFileAsync(cliPath, args, {
-      windowsHide: true,
-      timeout: modelId === 'tiny' ? 45000 : 120000,
+      ai,
+      dictionary,
     });
+    const isFastModel = modelId === 'tiny' || modelId === 'base';
+    const timeoutMs = isFastModel ? 60000 : 240000;
+
+    try {
+      await execFileAsync(cliPath, args, {
+        windowsHide: true,
+        timeout: timeoutMs,
+      });
+    } catch (err) {
+      const execErr = err as { killed?: boolean; code?: string | number; stderr?: string };
+      if (execErr.killed || execErr.code === 'ETIMEDOUT') {
+        throw new Error(
+          `Offline Whisper timed out after ${Math.round(timeoutMs / 1000)}s using "${modelId}" on CPU. Switch to "small" or "base" (or use Groq Whisper / Gemini) in Settings → Transcription.`
+        );
+      }
+      const detail = execErr.stderr?.trim() || (err instanceof Error ? err.message : String(err));
+      throw new Error(`Offline Whisper failed (${modelId}): ${detail.slice(0, 220)}`);
+    }
 
     if (fs.existsSync(jsonPath)) {
       const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as {

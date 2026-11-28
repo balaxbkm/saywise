@@ -9,7 +9,7 @@ import {
   SUPPORTED_LANGUAGE_CODES,
 } from '../shared/languages';
 import { DEFAULT_SETTINGS, SaywiseStore } from './store';
-import { LOCAL_WHISPER_MODELS, resolveWhisperModelPath } from './localWhisper';
+import { buildWhisperCliArgs, LOCAL_WHISPER_MODELS, resolveWhisperModelPath } from './localWhisper';
 import { filterOffensiveWords } from './profanityFilter';
 import {
   applyLocalCleanup,
@@ -298,5 +298,33 @@ describe('Global Shortcuts & API Error Handling', () => {
     expect(ids).toContain('large-v3-turbo');
     const resolved = resolveWhisperModelPath('small', os.tmpdir());
     expect(resolved.endsWith('ggml-tiny.bin')).toBe(true);
+  });
+
+  it('uses greedy decoding (-bs 1 -bo 1) and explicit CPU threads for larger Whisper models', () => {
+    const largeArgs = buildWhisperCliArgs({
+      modelPath: 'ggml-large-v3-turbo.bin',
+      wavPath: 'in.wav',
+      tmpBase: 'out',
+      ai: { ...DEFAULT_SETTINGS.ai, localWhisperModel: 'large-v3-turbo', language: 'ta', translateToEnglish: true },
+      threads: 8,
+    });
+    expect(largeArgs).toContain('-t');
+    expect(largeArgs[largeArgs.indexOf('-t') + 1]).toBe('8');
+    expect(largeArgs[largeArgs.indexOf('-bs') + 1]).toBe('1');
+    expect(largeArgs[largeArgs.indexOf('-bo') + 1]).toBe('1');
+    expect(largeArgs[largeArgs.indexOf('-l') + 1]).toBe('ta');
+    expect(largeArgs).toContain('-tr');
+
+    const tinyArgs = buildWhisperCliArgs({
+      modelPath: 'ggml-tiny.bin',
+      wavPath: 'in.wav',
+      tmpBase: 'out',
+      ai: { ...DEFAULT_SETTINGS.ai, localWhisperModel: 'tiny', language: 'auto', translateToEnglish: false },
+      threads: 6,
+    });
+    expect(tinyArgs[tinyArgs.indexOf('-bs') + 1]).toBe('2');
+    expect(tinyArgs[tinyArgs.indexOf('-bo') + 1]).toBe('2');
+    expect(tinyArgs[tinyArgs.indexOf('-l') + 1]).toBe('auto');
+    expect(tinyArgs).not.toContain('-tr');
   });
 });
