@@ -10,7 +10,6 @@ import { AiBackendSettings, DictionaryEntry, LocalWhisperModelId } from '../shar
 const execFileAsync = promisify(execFile);
 
 const BUNDLED_MODEL_FILENAME = 'ggml-tiny.bin';
-export const MAX_WHISPER_TIMEOUT_MS = 8000;
 
 export interface LocalWhisperModelMeta {
   id: LocalWhisperModelId;
@@ -40,7 +39,7 @@ export const LOCAL_WHISPER_MODELS: readonly LocalWhisperModelMeta[] = [
     filename: 'ggml-small.bin',
     label: 'Small',
     sizeLabel: '488 MB',
-    description: 'Strong offline English accuracy; may exceed the 8s timeout on slower CPUs.',
+    description: 'Strong offline English accuracy; slower on CPU than Tiny or Base.',
   },
   {
     id: 'medium',
@@ -343,28 +342,24 @@ export async function transcribeWithLocalWhisper(
       ai,
       dictionary,
     });
-    const timeoutMs = Math.min(options?.timeoutMs ?? MAX_WHISPER_TIMEOUT_MS, MAX_WHISPER_TIMEOUT_MS);
+    const timeoutMs = options?.timeoutMs;
 
     try {
       await execFileAsync(cliPath, args, {
         windowsHide: true,
-        timeout: timeoutMs,
+        ...(timeoutMs ? { timeout: timeoutMs } : {}),
         signal: options?.signal,
       });
     } catch (err) {
       const execErr = err as { name?: string; killed?: boolean; code?: string | number; stderr?: string };
       if (execErr.name === 'AbortError' || options?.signal?.aborted) {
         if (execErr.killed || execErr.code === 'ETIMEDOUT') {
-          throw new Error(
-            `Transcription timed out after ${Math.round(timeoutMs / 1000)}s and was cancelled.`
-          );
+          throw new Error('Transcription timed out and was cancelled.');
         }
         throw new Error('Transcription cancelled.');
       }
       if (execErr.killed || execErr.code === 'ETIMEDOUT') {
-        throw new Error(
-          `Transcription timed out after ${Math.round(timeoutMs / 1000)}s and was cancelled. Use Tiny/Base offline model or Groq Whisper for faster results.`
-        );
+        throw new Error('Transcription timed out and was cancelled.');
       }
       const detail = execErr.stderr?.trim() || (err instanceof Error ? err.message : String(err));
       throw new Error(`Offline Whisper failed (${modelId}): ${detail.slice(0, 220)}`);

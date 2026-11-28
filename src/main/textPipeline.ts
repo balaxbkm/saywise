@@ -13,8 +13,6 @@ import {
 import { transcribeWithLocalWhisper } from './localWhisper';
 import { filterOffensiveWords } from './profanityFilter';
 
-export const MAX_TRANSCRIPTION_TIMEOUT_MS = 8000;
-
 export interface TranscriptionInput {
   audioBuffer: Buffer;
   wavBuffer?: Buffer;
@@ -117,7 +115,7 @@ function buildEnglishAsrHint(dictionary: DictionaryEntry[]): string {
  */
 export async function transcribeAudio(input: TranscriptionInput): Promise<TranscriptionOutput> {
   const { audioBuffer, wavBuffer, mimeType, ai, dictionary } = input;
-  const maxTimeoutMs = input.timeoutMs ?? MAX_TRANSCRIPTION_TIMEOUT_MS;
+  const maxTimeoutMs = input.timeoutMs;
   const controller = new AbortController();
   let timedOut = false;
 
@@ -127,10 +125,12 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
   }
   input.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, maxTimeoutMs);
+  const timer = maxTimeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, maxTimeoutMs)
+    : null;
 
   try {
     if (ai.asrProvider === 'local_whisper') {
@@ -180,7 +180,7 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
             ],
           }),
         },
-        maxTimeoutMs,
+        maxTimeoutMs ?? 30000,
         2,
         controller.signal
       );
@@ -243,7 +243,7 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
         headers,
         body: form,
       },
-      maxTimeoutMs,
+      maxTimeoutMs ?? 30000,
       2,
       controller.signal
     );
@@ -260,7 +260,7 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
   } catch (err) {
     if (timedOut) {
       throw new Error(
-        `Transcription timed out after ${Math.round(maxTimeoutMs / 1000)}s and was cancelled.`
+        `Transcription timed out after ${Math.round((maxTimeoutMs ?? 0) / 1000)}s and was cancelled.`
       );
     }
     if (input.signal?.aborted) {
@@ -268,7 +268,7 @@ export async function transcribeAudio(input: TranscriptionInput): Promise<Transc
     }
     throw err;
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
     input.signal?.removeEventListener('abort', onExternalAbort);
   }
 }

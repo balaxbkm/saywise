@@ -13,14 +13,12 @@ import { ASR_PROVIDER_DEFAULTS, LLM_PROVIDER_DEFAULTS } from '../shared/types';
 import {
   buildWhisperCliArgs,
   LOCAL_WHISPER_MODELS,
-  MAX_WHISPER_TIMEOUT_MS,
   resolveWhisperModelPath,
 } from './localWhisper';
 import { filterOffensiveWords } from './profanityFilter';
 import {
   applyLocalCleanup,
   listOllamaModels,
-  MAX_TRANSCRIPTION_TIMEOUT_MS,
   transcribeAudio,
   transformText,
 } from './textPipeline';
@@ -385,10 +383,7 @@ describe('Global Shortcuts & API Error Handling', () => {
     }
   });
 
-  it('enforces an 8s maximum transcription timeout and cancels cleanly on timeout or abort', async () => {
-    expect(MAX_TRANSCRIPTION_TIMEOUT_MS).toBe(8000);
-    expect(MAX_WHISPER_TIMEOUT_MS).toBe(8000);
-
+  it('allows transcription without an 8s limit and still cancels cleanly on manual abort', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => {
@@ -400,16 +395,6 @@ describe('Global Shortcuts & API Error Handling', () => {
     });
 
     try {
-      await expect(
-        transcribeAudio({
-          audioBuffer: Buffer.from('fake-audio'),
-          mimeType: 'audio/webm',
-          ai: { ...DEFAULT_SETTINGS.ai, asrProvider: 'openai', asrApiKey: 'sk-test' },
-          dictionary: [],
-          timeoutMs: 80,
-        })
-      ).rejects.toThrow(/timed out.*cancelled/i);
-
       const controller = new AbortController();
       setTimeout(() => controller.abort(), 30);
       await expect(
@@ -419,7 +404,6 @@ describe('Global Shortcuts & API Error Handling', () => {
           ai: { ...DEFAULT_SETTINGS.ai, asrProvider: 'openai', asrApiKey: 'sk-test' },
           dictionary: [],
           signal: controller.signal,
-          timeoutMs: 8000,
         })
       ).rejects.toThrow(/Transcription cancelled/i);
     } finally {

@@ -9,7 +9,7 @@ Saywise is an independent, native Windows desktop voice-to-text dictation and AI
 ## Key Features
 
 - **Global Voice Activation**: System-wide Push-to-Talk (`Control+Space`), Hands-Free Toggle (`Control+Shift+Space`), Command Mode (`Alt+Shift+Space`), and Scratchpad (`Control+Alt+N`) shortcuts.
-- **100% Offline English Transcription Out of the Box**: Bundled `whisper.cpp` (`ggml-tiny.bin`) + Local Rule-Based Cleanup work immediately with zero API keys or internet required, with an 8-second max transcription timeout and manual Cancel support.
+- **100% Offline English Transcription Out of the Box**: Bundled `whisper.cpp` (`ggml-tiny.bin`) + Local Rule-Based Cleanup work immediately with zero API keys or internet required, with manual Cancel support during transcription.
 - **Optional Cloud & Local LLM Providers**: Switch seamlessly to **Groq Whisper**, **OpenAI Whisper**, **Google Gemini**, **Custom Whisper HTTP Server**, or **Ollama** — Settings dynamically shows only relevant fields and auto-fills models and base URLs.
 - **7 AI Text Processing Modes**: `Natural`, `Clean`, `Professional`, `Email`, `Message`, `Developer`, and `Custom` (plus an option to disable AI post-processing).
 - **Automatic Text Insertion**: Inserts formatted text directly into the active Windows application via Win32 `SendInput` (Ctrl+V paste with clipboard preservation or Unicode keyboard typing), with automatic clipboard fallback.

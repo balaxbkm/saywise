@@ -595,7 +595,7 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
               )}
               <div className="page-subtitle">
                 {whisperDownloadStatus ||
-                  `${providerSupport.note} Bundled Tiny (77 MB) completes offline English transcription in ~2–4s on CPU (8s max timeout).`}
+                  `${providerSupport.note} Bundled Tiny (77 MB) completes offline English transcription in ~2–4s on CPU.`}
               </div>
             </div>
           )}

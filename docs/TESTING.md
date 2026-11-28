@@ -9,10 +9,10 @@ Run via `npm test`.
 1. **English-Only Language Support (`src/main/saywise.test.ts`)**
    - Verified `SUPPORTED_LANGUAGES` contains English (`en`) exclusively.
    - Verified `normalizeLanguageCode` accepts English variants (`English`, `en-US`) and rejects removed languages.
-2. **Offline Defaults, Dynamic Provider Presets & 8s Timeout (`src/main/saywise.test.ts`)**
+2. **Offline Defaults, Dynamic Provider Presets & Cancellation (`src/main/saywise.test.ts`)**
    - Verified `DEFAULT_SETTINGS.ai` defaults to `local_whisper` (`tiny`) + `local_rules` with zero API keys.
    - Verified `ASR_PROVIDER_DEFAULTS` and `LLM_PROVIDER_DEFAULTS` auto-populate models/base URLs and control API key / field visibility.
-   - Verified `MAX_TRANSCRIPTION_TIMEOUT_MS` and `MAX_WHISPER_TIMEOUT_MS` enforce an 8-second ceiling and cancel cleanly on timeout or `AbortSignal`.
+   - Verified manual cancellation via `AbortSignal` cancels active transcription cleanly.
 3. **AI Processing Modes & Technical Vocabulary (`src/main/saywise.test.ts`, `src/main/textPipeline.test.ts`)**
    - Verified filler-word removal, smart capitalization/punctuation, snippet expansion, dictionary replacement, and spoken self-corrections (`scratch that`).
    - Verified `aiProcessingEnabled: false` bypasses post-processing and preserves raw identifiers (`getUserProfile`, `fetchWithRetry`).
