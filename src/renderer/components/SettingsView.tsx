@@ -137,6 +137,12 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
     }>
   >([]);
   const [whisperDownloadStatus, setWhisperDownloadStatus] = useState('');
+  const [downloadingModel, setDownloadingModel] = useState<LocalWhisperModelId | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<{
+    receivedBytes: number;
+    totalBytes: number;
+    percent: number;
+  } | null>(null);
 
   useEffect(() => {
     void navigator.mediaDevices
@@ -144,6 +150,23 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
       .then((list) => setDevices(list.filter((d) => d.kind === 'audioinput')))
       .catch(() => setDevices([]));
     void window.saywise.getWhisperModelsStatus().then(setWhisperModels).catch(() => {});
+    const unsubProgress = window.saywise.onWhisperDownloadProgress((p) => {
+      if (p.status === 'downloading') {
+        setDownloadingModel(p.modelId);
+        setDownloadProgress({
+          receivedBytes: p.receivedBytes,
+          totalBytes: p.totalBytes,
+          percent: p.percent,
+        });
+      } else {
+        setDownloadingModel(null);
+        setDownloadProgress(null);
+        if (p.message) setWhisperDownloadStatus(p.message);
+      }
+    });
+    return () => {
+      unsubProgress();
+    };
   }, []);
 
   const flashSaved = () => {
@@ -516,6 +539,7 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
                   <label className="field-label">Offline Whisper Model</label>
                   <select
                     className="select"
+                    disabled={downloadingModel !== null}
                     value={ai.localWhisperModel ?? 'tiny'}
                     onChange={(e) =>
                       void update({
@@ -546,24 +570,78 @@ export function SettingsView({ state, onUpdate }: Props): React.ReactElement {
                     (m) => m.id === (ai.localWhisperModel ?? 'tiny')
                   );
                   if (!selected || selected.installed) return null;
+                  const isDownloading = downloadingModel !== null;
                   return (
-                    <button
-                      className="btn btn-primary"
-                      onClick={async () => {
-                        setWhisperDownloadStatus(
-                          `Downloading ${selected.label} (${selected.sizeLabel})...`
-                        );
-                        const res = await window.saywise.downloadWhisperModel(selected.id);
-                        setWhisperDownloadStatus(res.message);
-                        const updated = await window.saywise.getWhisperModelsStatus();
-                        setWhisperModels(updated);
-                      }}
-                    >
-                      Download Model
-                    </button>
+                    <div className="row" style={{ gap: 6 }}>
+                      <button
+                        className="btn btn-primary"
+                        disabled={isDownloading}
+                        style={isDownloading ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                        onClick={async () => {
+                          setDownloadingModel(selected.id);
+                          setDownloadProgress({ receivedBytes: 0, totalBytes: 0, percent: 0 });
+                          setWhisperDownloadStatus(
+                            `Downloading ${selected.label} (${selected.sizeLabel})...`
+                          );
+                          const res = await window.saywise.downloadWhisperModel(selected.id);
+                          setDownloadingModel(null);
+                          setDownloadProgress(null);
+                          setWhisperDownloadStatus(res.message);
+                          const updated = await window.saywise.getWhisperModelsStatus();
+                          setWhisperModels(updated);
+                        }}
+                      >
+                        {isDownloading ? 'Downloading...' : 'Download Model'}
+                      </button>
+                      {isDownloading && (
+                        <button
+                          className="btn"
+                          onClick={async () => {
+                            setWhisperDownloadStatus('Stopping download...');
+                            await window.saywise.cancelWhisperModelDownload();
+                          }}
+                        >
+                          Stop
+                        </button>
+                      )}
+                    </div>
                   );
                 })()}
               </div>
+              {downloadingModel && downloadProgress && (
+                <div className="stack" style={{ gap: 6 }}>
+                  <div
+                    style={{
+                      width: '100%',
+                      height: 8,
+                      borderRadius: 999,
+                      background: 'var(--surface-muted)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${downloadProgress.totalBytes > 0 ? downloadProgress.percent : 15}%`,
+                        height: '100%',
+                        borderRadius: 999,
+                        background: 'var(--accent)',
+                        transition: 'width 150ms ease',
+                      }}
+                    />
+                  </div>
+                  <div className="page-subtitle" style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>
+                      {(downloadProgress.receivedBytes / (1024 * 1024)).toFixed(1)} MB
+                      {downloadProgress.totalBytes > 0
+                        ? ` / ${(downloadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                        : ''}
+                    </span>
+                    <span>
+                      {downloadProgress.totalBytes > 0 ? `${downloadProgress.percent}%` : 'Connecting...'}
+                    </span>
+                  </div>
+                </div>
+              )}
               <div className="page-subtitle">
                 {whisperDownloadStatus ||
                   'Note: The bundled Tiny model (77 MB) is fast for English but weak on casual colloquial Tamil & regional dialects. Download Small (488 MB) or Large v3 Turbo (1.6 GB) for offline colloquial accuracy, or use Groq Whisper / Gemini.'}

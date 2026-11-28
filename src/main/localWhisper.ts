@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import {
   detectLanguageFromText,
@@ -118,12 +117,35 @@ export function getLocalWhisperModelStatus(userDataDir?: string): Array<{
   });
 }
 
+export interface WhisperDownloadProgress {
+  modelId: LocalWhisperModelId;
+  status: 'downloading' | 'completed' | 'cancelled' | 'error';
+  receivedBytes: number;
+  totalBytes: number;
+  percent: number;
+  message?: string;
+}
+
+let activeDownloadController: AbortController | null = null;
+
+export function cancelLocalWhisperModelDownload(): boolean {
+  if (!activeDownloadController) return false;
+  activeDownloadController.abort();
+  activeDownloadController = null;
+  return true;
+}
+
 export async function downloadLocalWhisperModel(
   modelId: LocalWhisperModelId,
-  userDataDir: string
-): Promise<{ ok: boolean; message: string }> {
+  userDataDir: string,
+  onProgress?: (progress: WhisperDownloadProgress) => void
+): Promise<{ ok: boolean; cancelled?: boolean; message: string }> {
   const meta = LOCAL_WHISPER_MODELS.find((m) => m.id === modelId);
   if (!meta) return { ok: false, message: `Unknown model: ${modelId}` };
+  if (activeDownloadController) {
+    return { ok: false, message: 'Another model download is already in progress.' };
+  }
+
   const modelsDir = path.join(userDataDir, 'models');
   fs.mkdirSync(modelsDir, { recursive: true });
   const targetPath = path.join(modelsDir, meta.filename);
@@ -133,23 +155,108 @@ export async function downloadLocalWhisperModel(
 
   const tmpPath = `${targetPath}.tmp`;
   const url = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${meta.filename}`;
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok || !res.body) {
-    return { ok: false, message: `Download failed (HTTP ${res.status})` };
-  }
+  const controller = new AbortController();
+  activeDownloadController = controller;
 
+  let writeStream: fs.WriteStream | null = null;
   try {
+    const res = await fetch(url, { redirect: 'follow', signal: controller.signal });
+    if (!res.ok || !res.body) {
+      return { ok: false, message: `Download failed (HTTP ${res.status})` };
+    }
+
+    const totalBytes = Number(res.headers.get('content-length') ?? 0);
+    let receivedBytes = 0;
+    let lastEmitAt = 0;
+
+    onProgress?.({
+      modelId,
+      status: 'downloading',
+      receivedBytes: 0,
+      totalBytes,
+      percent: 0,
+    });
+
+    writeStream = fs.createWriteStream(tmpPath);
     const nodeStream = Readable.fromWeb(res.body as unknown as import('node:stream/web').ReadableStream);
-    await pipeline(nodeStream, fs.createWriteStream(tmpPath));
+
+    for await (const chunk of nodeStream) {
+      if (controller.signal.aborted) {
+        throw new Error('Download cancelled');
+      }
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      receivedBytes += buf.length;
+      if (!writeStream.write(buf)) {
+        await new Promise<void>((resolve, reject) => {
+          writeStream!.once('drain', resolve);
+          writeStream!.once('error', reject);
+        });
+      }
+
+      const now = Date.now();
+      if (now - lastEmitAt >= 150) {
+        lastEmitAt = now;
+        const percent =
+          totalBytes > 0 ? Math.min(99, Math.round((receivedBytes / totalBytes) * 100)) : 0;
+        onProgress?.({
+          modelId,
+          status: 'downloading',
+          receivedBytes,
+          totalBytes,
+          percent,
+        });
+      }
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      writeStream!.end(() => resolve());
+      writeStream!.on('error', reject);
+    });
+    writeStream = null;
+
     fs.renameSync(tmpPath, targetPath);
+    onProgress?.({
+      modelId,
+      status: 'completed',
+      receivedBytes,
+      totalBytes: totalBytes || receivedBytes,
+      percent: 100,
+      message: `Downloaded ${meta.label} (${meta.sizeLabel}).`,
+    });
     return { ok: true, message: `Downloaded ${meta.label} (${meta.sizeLabel}).` };
   } catch (err) {
+    if (writeStream) {
+      try {
+        writeStream.destroy();
+      } catch {
+        // ignore
+      }
+    }
     try {
       if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
     } catch {
       // ignore cleanup errors
     }
-    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+
+    const cancelled = controller.signal.aborted;
+    const message = cancelled
+      ? 'Download stopped by user.'
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    onProgress?.({
+      modelId,
+      status: cancelled ? 'cancelled' : 'error',
+      receivedBytes: 0,
+      totalBytes: 0,
+      percent: 0,
+      message,
+    });
+    return { ok: false, cancelled, message };
+  } finally {
+    if (activeDownloadController === controller) {
+      activeDownloadController = null;
+    }
   }
 }
 

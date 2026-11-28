@@ -33,6 +33,8 @@ const CHANNELS = {
   OLLAMA_LIST_MODELS: 'saywise:ollama:list-models',
   WHISPER_MODELS_STATUS: 'saywise:whisper:models-status',
   WHISPER_DOWNLOAD_MODEL: 'saywise:whisper:download-model',
+  WHISPER_DOWNLOAD_CANCEL: 'saywise:whisper:download-cancel',
+  WHISPER_DOWNLOAD_PROGRESS: 'saywise:whisper:download-progress',
   UPDATER_CHECK: 'saywise:updater:check',
   NOTE_SAVE: 'saywise:note:save',
   NOTE_DELETE: 'saywise:note:delete',
@@ -74,7 +76,18 @@ export interface SaywiseApi {
       installed: boolean;
     }>
   >;
-  downloadWhisperModel: (modelId: LocalWhisperModelId) => Promise<{ ok: boolean; message: string }>;
+  downloadWhisperModel: (modelId: LocalWhisperModelId) => Promise<{ ok: boolean; cancelled?: boolean; message: string }>;
+  cancelWhisperModelDownload: () => Promise<boolean>;
+  onWhisperDownloadProgress: (
+    cb: (progress: {
+      modelId: LocalWhisperModelId;
+      status: 'downloading' | 'completed' | 'cancelled' | 'error';
+      receivedBytes: number;
+      totalBytes: number;
+      percent: number;
+      message?: string;
+    }) => void
+  ) => () => void;
   checkForUpdates: () => Promise<{ status: string; version?: string; message?: string }>;
   saveNote: (note: Partial<ScratchpadNote> & { title: string; content: string }) => Promise<ScratchpadNote>;
   deleteNote: (id: string) => Promise<void>;
@@ -116,6 +129,22 @@ const api: SaywiseApi = {
   listOllamaModels: (baseUrl) => ipcRenderer.invoke(CHANNELS.OLLAMA_LIST_MODELS, baseUrl),
   getWhisperModelsStatus: () => ipcRenderer.invoke(CHANNELS.WHISPER_MODELS_STATUS),
   downloadWhisperModel: (modelId) => ipcRenderer.invoke(CHANNELS.WHISPER_DOWNLOAD_MODEL, modelId),
+  cancelWhisperModelDownload: () => ipcRenderer.invoke(CHANNELS.WHISPER_DOWNLOAD_CANCEL),
+  onWhisperDownloadProgress: (cb) => {
+    const listener = (
+      _: Electron.IpcRendererEvent,
+      progress: {
+        modelId: LocalWhisperModelId;
+        status: 'downloading' | 'completed' | 'cancelled' | 'error';
+        receivedBytes: number;
+        totalBytes: number;
+        percent: number;
+        message?: string;
+      }
+    ) => cb(progress);
+    ipcRenderer.on(CHANNELS.WHISPER_DOWNLOAD_PROGRESS, listener);
+    return () => ipcRenderer.removeListener(CHANNELS.WHISPER_DOWNLOAD_PROGRESS, listener);
+  },
   checkForUpdates: () => ipcRenderer.invoke(CHANNELS.UPDATER_CHECK),
   saveNote: (note) => ipcRenderer.invoke(CHANNELS.NOTE_SAVE, note),
   deleteNote: (id) => ipcRenderer.invoke(CHANNELS.NOTE_DELETE, id),

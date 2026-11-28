@@ -19,6 +19,8 @@ export const IPC_CHANNELS = {
   OLLAMA_LIST_MODELS: 'saywise:ollama:list-models',
   WHISPER_MODELS_STATUS: 'saywise:whisper:models-status',
   WHISPER_DOWNLOAD_MODEL: 'saywise:whisper:download-model',
+  WHISPER_DOWNLOAD_CANCEL: 'saywise:whisper:download-cancel',
+  WHISPER_DOWNLOAD_PROGRESS: 'saywise:whisper:download-progress',
   UPDATER_CHECK: 'saywise:updater:check',
   NOTE_SAVE: 'saywise:note:save',
   NOTE_DELETE: 'saywise:note:delete',

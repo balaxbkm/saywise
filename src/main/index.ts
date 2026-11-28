@@ -26,7 +26,11 @@ import {
 } from '../shared/types';
 import { categorizeActiveApp, resolveEffectiveProcessingMode } from './appCategorizer';
 import { WindowsCredentialManager } from './credentials';
-import { downloadLocalWhisperModel, getLocalWhisperModelStatus } from './localWhisper';
+import {
+  cancelLocalWhisperModelDownload,
+  downloadLocalWhisperModel,
+  getLocalWhisperModelStatus,
+} from './localWhisper';
 import { SaywiseStore } from './store';
 import { listOllamaModels, transcribeAudio, transformText } from './textPipeline';
 import { checkForUpdatesInteractive, initAutoUpdater } from './updater';
@@ -793,8 +797,14 @@ function setupIpc(): void {
   );
 
   ipcMain.handle(IPC_CHANNELS.WHISPER_DOWNLOAD_MODEL, (_, modelId: LocalWhisperModelId) =>
-    downloadLocalWhisperModel(modelId, app.getPath('userData'))
+    downloadLocalWhisperModel(modelId, app.getPath('userData'), (progress) => {
+      if (hubWindow && !hubWindow.isDestroyed()) {
+        hubWindow.webContents.send(IPC_CHANNELS.WHISPER_DOWNLOAD_PROGRESS, progress);
+      }
+    })
   );
+
+  ipcMain.handle(IPC_CHANNELS.WHISPER_DOWNLOAD_CANCEL, () => cancelLocalWhisperModelDownload());
 
   ipcMain.handle(IPC_CHANNELS.UPDATER_CHECK, () =>
     checkForUpdatesInteractive(() => hubWindow)
